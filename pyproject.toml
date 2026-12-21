@@ -1,0 +1,13 @@
+[project]
+name = "coding-agent-security-sandbox"
+version = "0.1.0"
+description = "Offline CUDA coding agent with Windows LPAC execution and verifiable audit evidence"
+requires-python = ">=3.11"
+dependencies = ["blake3==1.0.12"]
+
+[project.scripts]
+coding-sandbox = "sandbox_app.__main__:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["gpu: actual pinned CUDA inference", "windows: actual Windows LPAC execution"]

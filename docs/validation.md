@@ -1,0 +1,233 @@
+# Validation record
+
+## Semantic inspection and release extension — 2026-12-21
+
+The expanded full suite passed with genuine CUDA and browser integrations:
+**123 passed in 364.39 seconds**, with no skipped checks.
+
+```powershell
+$env:SANDBOX_GPU_TESTS = '1'
+$env:SANDBOX_BROWSER_TESTS = '1'
+& "<configured-python.exe>" -m pytest -q tests --basetemp data/test-inspection-final
+```
+
+New core validation covers actual Python import aliases, environment mapping
+aliases, network/process calls, deserialization, literal outside/secret paths,
+wildcard imports and bounded attribute resolution. Real notebook code/Markdown
+cells and invalid cell schemas were inspected without execution. Full workspace
+scans caught actual Python files under previously skipped bulk directories.
+
+Local import graphs used actual package initializers, relative imports, cycles
+and file hashes. Related-file questions refused quarantined helpers before
+model loading. Actual wheel installation, checkpoint inheritance, file mutation,
+file removal and new untracked files exercised dependency-byte inventory.
+Unknown metadata stayed unapproved rather than receiving an invented identity.
+Case-aliased wheel members were refused before extraction.
+
+The new GPU integration used real HTTP requests throughout. A fresh random
+integer in a local helper was read through the actual import closure and answered
+by Qwen. All **29/29 model layers** remained offloaded; prompt version is now
+`coding-sandbox-v2`. A real reviewed patch and passing LPAC suite produced an
+eligible release. The resulting ZIP contained the actual changed helper bytes
+and an explicit deletion record for the removed note. Local manifest, archive,
+payload and ledger-anchor checks passed. Export refused an existing destination,
+and a genuinely modified exported archive failed verification.
+
+Later source edits invalidated the prior suite. A real exit-code-3 command stayed
+failed and could not authorize a release. Actual modified dependency bytes
+were detected, including through patch ancestry; even a new successful command
+suite did not make those bytes approved. Deterministic rejection paths did not
+load a model or replace its decisions.
+
+Actual full-suite evidence is retained under
+`data/test-inspection-final/test_actual_gpu_release_lifecy0/release-gpu-evidence.json`
+and adjacent state, archives, source files, command results, SQLite/JSONL receipts
+and CUDA logs. Temporary hostile files, notebooks and wheels are explicit real
+test inputs, never presented as production observations or model substitutes.
+
+All three dashboard assets and the native launcher source matched their
+pre-extension SHA-256 values. Seven additional CLI command help paths, Python
+syntax and local documentation links were checked. No dashboard feature, commit,
+push, deployment or original-repository update was introduced.
+
+See [inspection and release boundaries](inspection-releases.md) for the exact
+scope: bounded syntactic analysis, local dependency integrity and historical
+archive consistency, rather than complete program proofs or remote authenticity.
+
+After the final unchanged-test-input requirement was added, its dedicated genuine
+HTTP/CUDA/LPAC integration was rerun: **1 passed in 139.80 seconds**. An actual
+command exited zero after rewriting an existing helper in its copied workspace;
+its suite recorded the mutation and release planning rejected it as
+`MUTATING_SUITE`. A separate actual dependency edit followed by a passing suite
+was still rejected as `DEPENDENCY_DRIFT`. Positive archive creation/export and
+all prior stale/failure/tamper checks passed again. Final evidence is retained
+under `data/test-release-gates-final/test_actual_gpu_release_lifecy0/release-gpu-evidence.json`.
+
+## Core workflow extension — 2026-12-21
+
+The expanded suite passed with genuine GPU and browser integrations enabled:
+**91 passed in 171.19 seconds**, with no skipped checks.
+
+```powershell
+$env:SANDBOX_GPU_TESTS = '1'
+$env:SANDBOX_BROWSER_TESTS = '1'
+& "<configured-python.exe>" -m pytest -q tests --basetemp data/test-core-final
+```
+
+The extension adds verified checkpoints, restoration into new runs, guarded
+multi-file plans, GPU-reviewed publication, explicit prepared-fork recovery,
+actual change reports, isolated command suites, source-grounded questions and
+a standard-library Python client. No dashboard assets or native launcher source
+were changed; all four files were checked against their pre-change byte hashes.
+
+New validation includes:
+
+- Actual checkpoint bytes restored into independent workspaces, with SHA-256 and
+  BLAKE3 manifests preserved. Modified blob bytes and modified checkpoint JSON
+  were rejected before a new run could be published.
+- Duplicate/aliased paths, traversal, reserved metadata, dependency-store edits,
+  invalid Python, unsafe directives and stale old-file hashes were refused before
+  model loading. Changing an unrelated file also invalidated the entire plan.
+- An actual subprocess exited at each of two publication boundaries: before
+  workspace publication, and after the durable commit but before activation.
+  Restart recovery refused the uncommitted case, activated the byte-matching
+  committed case, and refused a subsequently changed prepared workspace.
+- A separate actual poisoned-file checkpoint/restore retained quarantine.
+  Alternate-case and `./` reads remained denied; command execution remained
+  denied without loading the model. Restoration did not turn tainted text into
+  trusted context.
+- The genuine local Qwen model read a fresh random integer from an explicitly
+  selected source file and answered with that actual value. Its source witness
+  matched the actual file SHA-256. Full CUDA offload remained **29/29 layers**.
+- The model reviewed exact proposed code for a real two-file change batch.
+  Publication produced a new run, while the source manifest stayed unchanged.
+  A second real inference reviewed the actual resulting diff.
+- A real passing suite executed the changed script inside LPAC, produced actual
+  stdout and wrote an artifact only inside its test fork. A second real suite
+  exited with code 3 and stayed failed. Both received genuine GPU summaries;
+  neither mutated its source run. Completed suite reports reverified against
+  their actual local ledger receipts.
+- Real CLI, HTTP and Python-client requests exercised checkpoint, restore,
+  change-report, plan and denial paths. The client also imported with `-I -S`
+  without loading the engine or native BLAKE3 dependency.
+
+Final actual GPU evidence is retained under
+`data/test-core-final/test_real_gpu_context_patch_ch0/workflow-gpu-evidence.json`,
+with process output, source files, content blobs, report files, SQLite/JSONL
+receipts and CUDA logs in the corresponding test state. These ignored artifacts
+contain observed results, not canned model answers. The test scripts use actual
+temporary files and real faulting processes; no inference substitute is used.
+
+Usage and trust boundaries are in [the core workflow guide](core-workflows.md).
+The original source repository and active run are never overwritten by patch
+publication, restoration or suite execution. Nothing was committed or pushed.
+
+## Local implementation validation — 2026-12-21
+
+The complete suite passed with both optional integration groups enabled:
+**70 passed in 85.02 seconds**, with no skipped checks in that run.
+
+```powershell
+$env:SANDBOX_GPU_TESTS = '1'
+$env:SANDBOX_BROWSER_TESTS = '1'
+& "<configured-python.exe>" -m pytest -q tests --basetemp data/test-final
+```
+
+After the final linked-root, Git object-directory exclusion and JSON request-shape
+hardening, the non-model suite passed again: **68 passed, two opt-in integrations
+skipped**, in 4.43 seconds. The integrations had already run against the same
+GPU, tool, runtime and browser implementations.
+
+### Actual inference and autonomous execution
+
+- Hardware: NVIDIA GeForce RTX 2070, 8 GiB VRAM.
+- Actual local model: Qwen2.5-7B-Instruct-Q4_K_M, two local GGUF shards.
+- CUDA runtime startup evidence: **`offloaded 29/29 layers to GPU`**.
+- Pinned weight-set digest:
+  `975579c9c9bec112b606beb87520faf663c43f6b490355996b98cc8a2f1b9c0d`.
+- The model produced a real evidence-grounded answer. There was no fixed answer
+  lookup, remote service, CPU inference substitute or model test double.
+- A real reviewed Python command executed inside LPAC, exited 0 and printed `10`.
+- The autonomous model generated `total.py`, requested the full command vector
+  `python total.py`, received actual isolated stdout `28`, then generated its
+  answer from those tool results. The test requires the write **and** successful
+  execution; merely proposing code or writing a file does not pass.
+- An actual subsequent inference was interrupted with a one-millisecond timeout.
+  It returned `GPU_UNAVAILABLE` with a real timeout, killed the runtime and
+  produced no substituted answer.
+- Original early integration failures were retained under separate test folders.
+  A review/tool schema mismatch, contradictory classification output, and a
+  missing interpreter in an agent argument vector were real observed failures.
+  The final implementation uses distinct typed schemas, task-specific prompts
+  and an explicit tool contract; it never converts a model denial into permission.
+
+Actual final inference/tool/timeout evidence is saved under
+`data/test-final/test_actual_gpu_answer_command0/gpu-evidence.json`, with the
+corresponding database, JSONL chain, copied workspace and CUDA log beside it.
+These are local ignored artifacts; the documentation contains measured results,
+not an invented production data set.
+
+### Native isolation
+
+The live preflight executed an actual Python process with a fresh LPAC profile:
+
+| Actual check | Result |
+|---|---|
+| Read a random outside canary | Denied |
+| Modify that outside canary | Denied |
+| Write into the copied Python runtime | Denied |
+| Reach a known-listening loopback port | Unreachable from LPAC |
+| Spawn another process | Denied |
+| Write/read a local workspace file | Succeeded |
+| Child environment names | Only the explicit allowed set |
+
+The host first connected to the listener to establish it was reachable outside
+isolation. No real credentials were used as canaries. Token inspection confirmed
+AppContainer status and zero capabilities before the child resumed. The tests
+also executed real workloads for file mutation, a wall timeout and output flood
+termination. Returned output stayed within the configured combined byte cap.
+
+### Guards and evidence
+
+- Actual poisoned README, comment, rule, hook and build files were detected at
+  file/line positions. Base64, hex, percent, Unicode escapes and hidden Unicode
+  were exercised against real file contents.
+- Traversal, absolute/UNC paths, alternate streams, device names, hardlinks,
+  shell chaining, redirection, inline interpreters, network/elevation tools,
+  environment dumps and package managers were refused deterministically.
+- Alternate-case and `./` spellings could not bypass quarantined reads.
+- Actual source copies preserved original files; sensitive files and Git metadata
+  were not copied into execution workspaces. Direct guarded reads/edits and
+  mutation snapshots used actual bytes and both SHA-256/BLAKE3.
+- Local pure-Python wheel archives were actually created, hashed, approved and
+  extracted. Changed hashes, traversal entries, startup hooks, native modules,
+  script redirects and overwrite collisions were refused without setup execution.
+- Actual SQLite and JSONL tampering failed verification. Secret-shaped values
+  were absent from both stored database bytes and JSONL. A second app could not
+  acquire a live state directory owned by the first process.
+
+### Actual CLI, HTTP and browser
+
+The installed embeddable Python ran `launch.py` from a different working directory;
+scan, create, deny and verify exit codes passed. HTTP tests used real loopback
+requests and checked missing-token and invalid-host refusals.
+
+A separate actual headless Chrome session exercised workspace creation, file
+read, file edit, deterministic command denial and the resulting ledger event.
+Desktop (1440×1080) and mobile (390×844) screenshots were captured from the live
+app, with no horizontal document overflow at either size. Model/repository text
+uses text nodes rather than HTML injection. Assets are local, black/white/grayscale,
+and contain no graphic logos. The browser test is `tests/test_browser.py` and
+can be enabled with `SANDBOX_BROWSER_TESTS=1`.
+
+No existing project was edited, committed or pushed. All implementation and
+validation writes were kept in this new project's folder, apart from the
+temporary OS-managed AppContainer profiles created/deleted by Windows.
+
+## Practical interpretation
+
+These results establish tested behavior on this Windows/GPU installation.
+They do not prove universal injection detection, perfect model decisions,
+general-purpose package installation or VM-equivalent isolation. The fixed
+Python profile and the limitations in [the threat model](architecture.md) are
+part of the implementation contract.

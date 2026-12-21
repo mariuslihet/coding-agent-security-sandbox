@@ -1,0 +1,6 @@
+.tools/
+data/
+local-*.json
+__pycache__/
+.pytest_cache/
+*.pyc

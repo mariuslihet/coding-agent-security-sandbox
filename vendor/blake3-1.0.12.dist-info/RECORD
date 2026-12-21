@@ -1,0 +1,12 @@
+blake3-1.0.12.dist-info/INSTALLER,sha256=zuuue4knoyJ-UwPPXg8fezS7VCrXJQrAP7zeNuwvFQg,4
+blake3-1.0.12.dist-info/METADATA,sha256=zOAsWcH8mOYDH66uOy_9RvMDfC50-FJyogqT-Ihx7V4,4876
+blake3-1.0.12.dist-info/RECORD,,
+blake3-1.0.12.dist-info/REQUESTED,sha256=47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU,0
+blake3-1.0.12.dist-info/WHEEL,sha256=C_6AZVhsqTwSeYpJwVtNKahhuS7ieWozzOE6L9WaUeM,97
+blake3-1.0.12.dist-info/licenses/LICENSE,sha256=7AQE2OJa8l3ahdPP0RD-fnWIUrhPJvup8m7pSZsk_BI,19004
+blake3-1.0.12.dist-info/sboms/blake3.cyclonedx.json,sha256=IXTRUSw155xQ1zJTtVtJ6iv0r9JsMkLj6PUgn2QMk5A,35265
+blake3/__init__.py,sha256=i5GXKa35g4Dt_hOK8OmCFGY-6xDtzmTAGlepSFv_0ns,107
+blake3/__init__.pyi,sha256=hCoHg4fTUjxw8vOHV36b4rVsgSv0Y9WZA_8_dABTYr4,875
+blake3/__pycache__/__init__.cpython-311.pyc,,
+blake3/blake3.cp311-win_amd64.pyd,sha256=enqQoD0xRBC1yG4jYsw49Qw3l44nLvZtFwC3p6WqDKE,494592
+blake3/py.typed,sha256=47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU,0
