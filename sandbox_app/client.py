@@ -1,5 +1,5 @@
 """Standard-library client. All AI answers and decisions come from the server GPU."""
-import json,time,urllib.request
+import json,time,urllib.request,urllib.error
 
 class Client:
     def __init__(self,port=8790,timeout=180):
@@ -9,15 +9,54 @@ class Client:
     def request(self,path,data=None):
         if not path.startswith('/api/') or '\r' in path or '\n' in path:raise ValueError('Only local API paths are supported')
         request=urllib.request.Request(self.base+path,data=json.dumps(data).encode() if data is not None else None,headers={'Content-Type':'application/json','X-Sandbox-Token':self.token})
-        with self.opener.open(request,timeout=self.timeout) as response:return json.load(response)
-    def task(self,operation,**data):
-        task=self.request('/api/task',dict(operation=operation,**data));end=time.monotonic()+self.timeout
+        try:
+            with self.opener.open(request,timeout=self.timeout) as response:return json.load(response)
+        except urllib.error.HTTPError as error:
+            try:body=json.loads(error.read(65536))
+            except ValueError:raise
+            raise ValueError(body.get('code','HTTP_'+str(error.code))+': '+body.get('error','Local API request failed')) from error
+    def submit(self,operation,**data):return self.request('/api/task',dict(operation=operation,**data))
+    def job(self,job):
+        from urllib.parse import urlencode
+        return self.request('/api/job-detail?'+urlencode(dict(id=job)))
+    def jobs(self,status=None,limit=100):
+        from urllib.parse import urlencode
+        return self.request('/api/jobs?'+urlencode(dict(limit=limit,**({'status':status} if status else {}))))['jobs']
+    def cancel(self,job):return self.request('/api/job-cancel',dict(id=job))
+    def retry(self,job,data):return self.request('/api/job-retry',dict(id=job,input=data))
+    def wait(self,job):
+        end=time.monotonic()+self.timeout
         while time.monotonic()<end:
-            state=self.request('/api/job?id='+task['id'])
-            if state['status']=='FAILED':raise RuntimeError(state.get('code','ERROR')+': '+state['error'])
+            state=self.job(job)
+            if state['status'] in {'FAILED','CANCELLED','INTERRUPTED'}:
+                error=state.get('error') or {};raise RuntimeError(error.get('code',state['status'])+': '+error.get('message','Task has no successful result'))
             if state['status']=='DONE':return state['result']
             time.sleep(.2)
-        raise TimeoutError('Client wait expired; inspect the actual job '+task['id']+' before submitting it again')
+        raise TimeoutError('Client wait expired; inspect the actual job '+job+' before submitting it again')
+    def task(self,operation,**data):return self.wait(self.submit(operation,**data)['id'])
+    def policy(self,run):
+        from urllib.parse import urlencode
+        return self.request('/api/policy?'+urlencode(dict(run=run)))
+    def policy_set(self,run,value,expected_revision):return self.request('/api/policy',dict(run=run,policy=value,expected_revision=expected_revision))
+    def findings(self,run):
+        from urllib.parse import urlencode
+        return self.request('/api/findings?'+urlencode(dict(run=run)))
+    def sarif(self,run):
+        from urllib.parse import urlencode
+        return self.request('/api/sarif?'+urlencode(dict(run=run)))
+    def scan_delta(self,run,checkpoint,review=False):
+        from urllib.parse import urlencode
+        return self.task('scan-delta-review',run=run,checkpoint=checkpoint) if review else self.request('/api/scan-delta?'+urlencode(dict(run=run,checkpoint=checkpoint)))
+    def explain_finding(self,run,finding):return self.task('explain-finding',run=run,finding=finding)
+    def search(self,run,query,patterns=None,case_sensitive=True,limit=100):return self.request('/api/search',dict(run=run,query=query,patterns=patterns,case_sensitive=case_sensitive,limit=limit))
+    def compare_suites(self,baseline,candidate,review=False):
+        from urllib.parse import urlencode
+        return self.task('suite-compare-review',baseline=baseline,candidate=candidate) if review else self.request('/api/suite-compare?'+urlencode(dict(baseline=baseline,candidate=candidate)))
+    def verification_plan(self,run,commands,repetitions=2):return self.request('/api/verification-plan',dict(run=run,commands=commands,repetitions=repetitions))
+    def verification_run(self,run,commands,repetitions,expected_plan):return self.task('verification-run',run=run,commands=commands,repetitions=repetitions,expected_plan=expected_plan)
+    def verification_report(self,verification):
+        from urllib.parse import urlencode
+        return self.request('/api/verification?'+urlencode(dict(id=verification)))
     def create(self,repository):return self.request('/api/create',dict(repository=str(repository)))
     def status(self):return self.request('/api/status')
     def files(self,run):

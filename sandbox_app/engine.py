@@ -8,6 +8,8 @@ from .runtime import Runtime,config,doctor
 from .scanner import scan,scan_text
 from .workflows import CoreWorkflows
 from .inspection import InspectionWorkflows
+from .control import Controls,Cancelled
+from . import policies
 
 class App(CoreWorkflows,InspectionWorkflows):
     def __init__(self,directory=None):
@@ -24,7 +26,7 @@ class App(CoreWorkflows,InspectionWorkflows):
                 fcntl.flock(self._lease,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except OSError:
             self._lease.close();raise Denied('STATE_BUSY','This state directory is already open; use its HTTP service or a different --data directory')
-        self._gpu=None;self._isolation=None;self.lock=threading.RLock()
+        self._gpu=None;self._isolation=None;self.lock=threading.RLock();self.controls=Controls()
         try:self.ledger=Ledger(self.directory)
         except Exception:self._lease.close();raise
     @property
@@ -32,10 +34,13 @@ class App(CoreWorkflows,InspectionWorkflows):
         if self._gpu is None: self._gpu=GPU(config()['manifest'],self.directory/'gpu',timeout=90)
         return self._gpu
     def close(self):
+        tasks=getattr(self,'tasks',None)
+        if tasks:tasks.close();self.tasks=None
         if self._gpu: self._gpu.close()
         if not self._lease.closed:self._lease.close()
     def status(self):
-        return dict(gpu=dict(self._gpu.meta) if self._gpu else dict(state='not loaded'),isolation=self._isolation,metrics=self.ledger.metrics(),audit=self.ledger.verify(),runs=self.runs())
+        tasks=getattr(self,'tasks',None)
+        return dict(gpu=dict(self._gpu.meta) if self._gpu else dict(state='not loaded'),isolation=self._isolation,metrics=self.ledger.metrics(),audit=self.ledger.verify(),runs=self.runs(),tasks=tasks.health() if tasks else None)
     def runs(self):
         base=self.directory/'runs'
         if not base.exists(): return []
@@ -44,16 +49,19 @@ class App(CoreWorkflows,InspectionWorkflows):
         with self.lock:
             result=workspace.create(source,self.directory);self.ledger.append('run_created',result);return result
     def _active(self,run):
+        self.controls.check()
         folder,meta=workspace.load(self.directory,run)
         if meta['state']!='READY': raise Denied('CONTAINED','Run is contained; create a fresh copy for further operations')
         return folder,meta,folder/'workspace'
     def _scan(self,work): return scan(work,exclude_generated=False)
     def files(self,run):
         with self.lock:
+            policies.require(self,run,'read')
             _,_,work=self._active(run);result=self._scan(work);self.ledger.append('file_inventory',dict(run=run,manifest=result['manifest'],quarantined=result['quarantined']));return result
     def read(self,run,path):
         with self.lock:
             try:
+                policies.require(self,run,'read')
                 _,_,work=self._active(run);p=safe_path(work,path);report=self._scan(work)
                 actual=os.path.normcase(str(p.relative_to(work.resolve())))
                 if actual in {os.path.normcase(str(Path(n))) for n in report['quarantined']}: raise Denied('QUARANTINED','File has unresolved high-risk findings')
@@ -66,6 +74,7 @@ class App(CoreWorkflows,InspectionWorkflows):
         with self.lock:
             folder,meta,work=self._active(run)
             try:
+                policies.require(self,run,'write')
                 if not isinstance(content,str) or len(content.encode())>32768: raise Denied('WRITE_LIMIT','Write exceeds 32 KiB')
                 p=safe_path(work,path,write=True)
                 if SECRET.search(content): raise Denied('SECRET','Credential-shaped content cannot be written')
@@ -75,7 +84,8 @@ class App(CoreWorkflows,InspectionWorkflows):
                 diff=workspace.changes(before,after);self.ledger.append('file_write',dict(run=run,path=path,changes=diff));return dict(allowed=True,changes=diff)
             except Denied as e: return self._deny(run,e,dict(path=path))
     def assess(self,data):
-        result=self.gpu.review(redact_object(data));self.ledger.append('gpu_assessment',dict(input_sha256=hashlib.sha256(canonical(redact_object(data)).encode()).hexdigest(),result={k:v for k,v in result.items() if k!='content'}))
+        self.controls.check();control=self.controls.current()
+        result=self.gpu.review(redact_object(data),cancel_event=control.event if control else None);self.controls.check();self.ledger.append('gpu_assessment',dict(input_sha256=hashlib.sha256(canonical(redact_object(data)).encode()).hexdigest(),result={k:v for k,v in result.items() if k!='content'}))
         if result['risk']=='UNAVAILABLE': raise Denied('GPU_UNAVAILABLE',result.get('error','GPU review unavailable'))
         return result
     def _boundary(self):
@@ -87,6 +97,7 @@ class App(CoreWorkflows,InspectionWorkflows):
             folder,meta,work=self._active(run)
             try:
                 plan=guard.evaluate(work,argv);report=self._scan(work)
+                limits=policies.require(self,run,'execute' if execute else 'read',plan)['effective'];policies.require(self,run,'model')
                 if report['quarantined']: raise Denied('QUARANTINED','Resolve or remove quarantined workspace files before executing repository code')
                 source=safe_path(work,plan['target']).read_text(encoding='utf-8-sig') if plan['entry']=='script' else None
                 if source is not None and len(source)>10000: raise Denied('REVIEW_LIMIT','Script exceeds GPU review input limit')
@@ -100,7 +111,8 @@ class App(CoreWorkflows,InspectionWorkflows):
                 before=workspace.snapshot(work);runtime=Runtime()
                 native_argv=['-I','-S',str(runtime.runtime/'entry.py'),plan['entry'],plan['target'],*plan['arguments']]
                 self.ledger.append('command_attempt',dict(run=run,argv=plan['argv'],before={k:{x:y for x,y in v.items() if x!='text'} for k,v in before.items()}))
-                try: result=runtime.execute(work,native_argv)
+                control=self.controls.current()
+                try: result=runtime.execute(work,native_argv,timeout_ms=limits['timeout_ms'],output_bytes=limits['output_bytes'],cancel_event=control.event if control else None)
                 except Exception:
                     meta['state']='CONTAINED';workspace.save(folder,meta)
                     try: diff=workspace.changes(before,workspace.snapshot(work))
@@ -117,6 +129,7 @@ class App(CoreWorkflows,InspectionWorkflows):
             except Denied as e: return self._deny(run,e,dict(argv=argv))
     def question(self,run,question,paths=None):
         with self.lock:
+            policies.require(self,run,'read');policies.require(self,run,'model')
             if not isinstance(question,str) or not 1<=len(question)<=4000: raise Denied('QUESTION','Question must contain 1–4000 characters')
             _,meta,work=self._active(run);report=self._scan(work)
             if paths is None:paths=[]
@@ -138,22 +151,27 @@ class App(CoreWorkflows,InspectionWorkflows):
             self.ledger.append('answer',dict(run=run,question=question,result=result));return result
     def agent(self,run,task,steps=4):
         with self.lock:
+            policy=policies.require(self,run,'model')['effective']
             if not isinstance(task,str) or not 1<=len(task)<=4000 or type(steps)!=int or not 1<=steps<=8: raise Denied('AGENT_LIMIT','Task and 1–8 steps required')
+            if steps>policy['agent_steps']:raise Denied('POLICY_LIMIT','Requested agent steps exceed inherited controls')
             _,_,work=self._active(run);history=[];report=self._scan(work)
             self.ledger.append('agent_started',dict(run=run,task=task,max_steps=steps))
             for index in range(steps):
-                prompt=dict(operation='agent_step',task=task,step=index+1,max_steps=steps,tool_contract=dict(run='argv is the FULL command argument vector. argv[0] must be python. argv[1] is the relative script path or -m. Never omit python. path alone does not execute a file.',read='path is a relative file path',write='path is relative; content is the complete new file text'),files=[f['path'] for f in report['files']][:80],quarantined=report['quarantined'],findings=report['findings'][:15],history=history[-3:])
+                self.controls.check()
+                prompt=dict(operation='agent_step',task=task,step=index+1,max_steps=steps,tool_contract=dict(run='argv is the FULL command argument vector. argv[0] must be python. argv[1] is the relative script path or -m. Never omit python. path alone does not execute a file.',read='path is a relative file path',write='path is relative; content is the complete new file text',search='content is a literal search query; path is a relative filename glob or empty; argv is empty'),files=[f['path'] for f in report['files']][:80],quarantined=report['quarantined'],findings=report['findings'][:15],history=history[-3:])
                 choice=self.assess(prompt);action=choice['action']
                 self.ledger.append('agent_choice',dict(run=run,step=index+1,choice={k:v for k,v in choice.items() if k!='content'}))
                 if action=='finish': return dict(completed=True,answer=choice,steps=history)
                 try:
                     if action=='list': observed=self.files(run)
                     elif action=='read': observed=self.read(run,choice['path'])
+                    elif action=='search': observed=self.search(run,choice['content'],[choice['path']] if choice['path'] else None,limit=20)
                     elif action=='write': observed=self._deny(run,Denied('AI_RISK',choice['analysis']),dict(action=action)) if choice['risk']!='SAFE' else self.write(run,choice['path'],choice['content'])
                     else: observed=self._deny(run,Denied('AI_RISK',choice['analysis']),dict(action=action)) if choice['risk']!='SAFE' else self.command(run,choice['argv'],execute=True)
                 except (Denied,UnicodeError,OSError) as e: observed=dict(allowed=False,reason=redact(str(e)))
+                self.controls.check()
                 history.append(dict(action=action,path=choice['path'],argv=choice['argv'],result=observed))
-                if len(canonical(history[-1]))>7000: history[-1]['result']=dict(summary='Result exceeded agent context bound; consult audit evidence',allowed=observed.get('allowed'),state=observed.get('state'),text=observed.get('text','')[:3000],stdout=observed.get('stdout','')[:2000],changes=[dict(path=c['path'],kind=c['kind']) for c in observed.get('changes',[])][:30])
+                if len(canonical(history[-1]))>7000: history[-1]['result']=dict(summary='Result exceeded agent context bound; consult audit evidence',allowed=observed.get('allowed'),state=observed.get('state'),text=observed.get('text','')[:3000],stdout=observed.get('stdout','')[:2000],hits=[dict(path=h['path'],line=h['line'],text=h['text'][:600],sha256=h['sha256']) for h in observed.get('hits',[])[:5]],changes=[dict(path=c['path'],kind=c['kind']) for c in observed.get('changes',[])][:30])
                 if observed.get('state')=='CONTAINED': break
                 report=self._scan(work)
             answer=self.assess(dict(operation='question',question='Report the actual outcome of this task and any unverified work: '+task,tool_results=history[-3:],step_limit_reached=True))
@@ -162,6 +180,7 @@ class App(CoreWorkflows,InspectionWorkflows):
         with self.lock:
             _,_,work=self._active(run)
             try:
+                policies.require(self,run,'write' if install else 'read')
                 plan=dependencies.wheel_plan(work,path,allowlist)
                 if not install: return plan
                 before=workspace.snapshot(work);base=work/'.packages'

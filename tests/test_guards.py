@@ -26,3 +26,12 @@ def test_exact_script_and_compile(repository):
 
 def test_no_shell_evaluation():
     with pytest.raises(Denied):tokenize('python main.py > stolen.txt')
+
+@pytest.mark.parametrize('name',['unittest.py','unittest','py_compile.pyc','.packages/unittest.py'])
+def test_actual_standard_module_shadow_is_denied(repository,name):
+    target=repository/name
+    if name=='unittest':target.mkdir()
+    else:target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(b'local module candidate')
+    module='py_compile' if 'py_compile' in name else 'unittest'
+    with pytest.raises(Denied) as e:evaluate(repository,['python','-m',module])
+    assert e.value.code=='MODULE_SHADOW'

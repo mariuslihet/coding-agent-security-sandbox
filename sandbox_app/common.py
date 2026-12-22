@@ -5,7 +5,7 @@ ROOT=Path(__file__).resolve().parent.parent
 class Denied(ValueError):
     def __init__(self,code,message): self.code=code;super().__init__(message)
 
-def canonical(obj): return json.dumps(obj,sort_keys=True,ensure_ascii=True,separators=(',',':'))
+def canonical(obj): return json.dumps(obj,sort_keys=True,ensure_ascii=True,separators=(',',':'),allow_nan=False)
 def digest(path):
     with Path(path).open('rb') as f: return hashlib.file_digest(f,'sha256').hexdigest()
 

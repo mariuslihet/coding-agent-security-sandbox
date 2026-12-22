@@ -9,6 +9,9 @@ Semantic source/notebook inspection, related-file questions, dependency-byte
 inventories and verified release downloads are documented in the
 [inspection and release guide](inspection-releases.md).
 
+Durable task, cancellation, inherited-control, SARIF, source-search and repeated
+verification interfaces are documented in the [operations guide](operations-verification.md).
+
 The local server binds only `127.0.0.1`. Host headers, optional origins and
 cross-site request metadata are checked. API reads (except session bootstrap)
 and all writes require the random `X-Sandbox-Token`. POST requires bounded JSON.
@@ -30,9 +33,13 @@ and framing. Repository and model text are rendered through `textContent`.
 
 Tasks accept `operation`; questions/agent tasks also accept `run`, `question`
 and optional `steps`; command tasks accept `run` and string or list `argv`.
-One web task runs at a time. Statuses are `QUEUED`, `RUNNING`, `DONE`, `FAILED`.
+One worker executes tasks at a time, with up to sixteen live/queued inputs.
+States also include `CANCEL_REQUESTED`, `CANCELLED` and `INTERRUPTED`.
 A `DONE` task may contain a real policy denial: inspect `allowed` and `code`.
-Maximum 100 in-memory job records. Task records are not a durable input queue.
+Task metadata/results are durable; input bodies are not persisted or replayed.
+`GET /api/job-detail` exposes exact states; legacy `/api/job` maps cancellation
+and interruption to terminal errors. Result integrity is checked against local
+hash-chained receipts. See the operations guide for explicit resupply/retry rules.
 Only one app process may own a state directory. While the web service is open,
 use its HTTP interface or a separate CLI `--data` directory for other sessions.
 
@@ -49,6 +56,7 @@ use its HTTP interface or a separate CLI `--data` directory for other sessions.
 | Default execution | Ten wall seconds / 32768 combined output bytes |
 | Local wheel | 16 MiB archive / 32 MiB expanded / 1000 entries |
 | HTTP request | 128 KiB |
+| Whole-task wall budget | 1–300 seconds from actual execution start |
 
 Model answers and tool results are separate from deterministic denial/error
 objects. There is no generated answer on GPU failure. A loop that reaches its

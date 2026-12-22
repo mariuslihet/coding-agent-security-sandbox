@@ -1,13 +1,22 @@
 """Loopback-only local service. All data is read from the real engine."""
-import hmac,json,secrets,threading,uuid
+import hmac,json,secrets,threading,uuid,socket
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse,parse_qs
 from .common import ROOT,Denied,redact
 from .engine import App
+from .tasks import TaskManager
+
+class LocalServer(ThreadingHTTPServer):
+    allow_reuse_address=False
+    def server_bind(self):
+        if hasattr(socket,'SO_EXCLUSIVEADDRUSE'):self.socket.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+        super().server_bind()
 
 def make_server(directory,port=8790):
-    app=App(directory);token=secrets.token_urlsafe(32);jobs={};joblock=threading.RLock()
+    app=App(directory);token=secrets.token_urlsafe(32)
+    try:manager=TaskManager(app);app.tasks=manager
+    except BaseException:app.close();raise
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args): pass
         def valid_host(self):
@@ -36,8 +45,18 @@ def make_server(directory,port=8790):
                 elif path=='/api/dependencies':result=app.dependency_inventory(q.get('run',[''])[0])
                 elif path=='/api/release':result=app.release_check(q.get('id',[''])[0])
                 elif path=='/api/release-file':return self.send(app.release_bytes(q.get('id',[''])[0]),content='application/zip')
+                elif path=='/api/jobs':result=dict(jobs=manager.listing(q.get('status',[None])[0],int(q.get('limit',['100'])[0])))
+                elif path=='/api/job-detail':result=manager.get(q.get('id',[''])[0])
+                elif path=='/api/policy':result=app.policy(q.get('run',[''])[0])
+                elif path=='/api/findings':result=app.findings(q.get('run',[''])[0])
+                elif path=='/api/sarif':result=app.sarif(q.get('run',[''])[0])
+                elif path=='/api/scan-delta':result=app.scan_delta(q.get('run',[''])[0],q.get('checkpoint',[''])[0])
+                elif path=='/api/suite-compare':result=app.compare_suites(q.get('baseline',[''])[0],q.get('candidate',[''])[0])
+                elif path=='/api/verification':result=app.verification_report(q.get('id',[''])[0])
                 elif path=='/api/job':
-                    with joblock: result=dict(jobs[q.get('id',[''])[0]])
+                    result=manager.get(q.get('id',[''])[0])
+                    if result['status'] in {'CANCELLED','INTERRUPTED'}:result=dict(result,terminal_status=result['status'],status='FAILED',code=result['status'],error=result['error']['message'] if result['error'] else result['status'])
+                    elif result['status']=='FAILED':result=dict(result,code=result['error']['code'],error=result['error']['message'])
                 else: return self.send(dict(error='Route not found'),404)
                 self.send(result)
             except (ValueError,KeyError,OSError) as e: self.send(dict(error=redact(str(e)),code=getattr(e,'code','ERROR')),400)
@@ -56,35 +75,18 @@ def make_server(directory,port=8790):
                 if route=='/api/recover':return self.send(app.recover(data['run']))
                 if route=='/api/patch-plan':return self.send(app.patch_plan(data['run'],data['changes']))
                 if route=='/api/release-plan':return self.send(app.release_plan(data['run'],data['checkpoint'],data['suite']))
-                if route!='/api/task': return self.send(dict(error='Route not found'),404)
-                operation=data.get('operation')
-                if operation not in {'ask','agent','check','run','doctor','gpu-start','patch-apply','change-review','suite','ask-related','release-create'}: raise ValueError('Unknown task')
-                with joblock:
-                    if any(j['status'] in {'QUEUED','RUNNING'} for j in jobs.values()): return self.send(dict(error='Another task is running'),409)
-                    if len(jobs)>=100: jobs.pop(next(iter(jobs)))
-                    jid=uuid.uuid4().hex;jobs[jid]=dict(id=jid,status='QUEUED',operation=operation)
-                def worker():
-                    with joblock: jobs[jid]['status']='RUNNING'
-                    try:
-                        if operation=='ask': result=app.question(data['run'],data['question'],data.get('paths'))
-                        elif operation=='agent': result=app.agent(data['run'],data['question'],data.get('steps',4))
-                        elif operation in {'check','run'}: result=app.command(data['run'],data['argv'],operation=='run')
-                        elif operation=='patch-apply':result=app.patch_apply(data['run'],data['changes'],data['expected_plan'])
-                        elif operation=='change-review':result=app.change_report(data['run'],data['checkpoint'],True)
-                        elif operation=='suite':result=app.isolated_suite(data['run'],data['commands'])
-                        elif operation=='ask-related':result=app.related_question(data['run'],data['entry'],data['question'])
-                        elif operation=='release-create':result=app.release_create(data['run'],data['checkpoint'],data['suite'],data['expected_plan'])
-                        elif operation=='doctor':
-                            from .runtime import doctor
-                            with app.lock: app._isolation=doctor(app.directory/'isolation');app.ledger.append('isolation_probe',app._isolation);result=app._isolation
-                        else:
-                            with app.lock: app.gpu.start();result=dict(app.gpu.meta);app.ledger.append('gpu_started',result)
-                        with joblock: jobs[jid].update(status='DONE',result=result)
-                    except Exception as e:
-                        with joblock: jobs[jid].update(status='FAILED',error=redact(str(e)),code=getattr(e,'code','ERROR'))
-                threading.Thread(target=worker,daemon=True).start();self.send(dict(id=jid,status='QUEUED'),202)
+                if route=='/api/policy':return self.send(app.policy_set(data['run'],data['policy'],data['expected_revision']))
+                if route=='/api/search':return self.send(app.search(data['run'],data['query'],data.get('patterns'),data.get('case_sensitive',True),data.get('limit',100)))
+                if route=='/api/verification-plan':return self.send(app.verification_plan(data['run'],data['commands'],data.get('repetitions',2)))
+                if route=='/api/job-cancel':return self.send(manager.cancel(data['id']))
+                if route=='/api/job-retry':return self.send(manager.retry(data['id'],data['input']),202)
+                if route!='/api/task':return self.send(dict(error='Route not found'),404)
+                created=manager.submit(data)
+                return self.send(dict(id=created['id'],status=created['status'],reused=created.get('reused',False)),202)
             except (ValueError,KeyError,TypeError,OSError) as e: self.send(dict(error=redact(str(e)),code=getattr(e,'code','ERROR')),400)
-    server=ThreadingHTTPServer(('127.0.0.1',port),Handler);server.app=app;server.jobs=jobs;return server
+    try:server=LocalServer(('127.0.0.1',port),Handler)
+    except BaseException:app.close();raise
+    server.app=app;server.jobs=manager;return server
 
 def serve(directory,port=8790):
     server=make_server(directory,port);print(f'Coding Agent Security Sandbox: http://127.0.0.1:{server.server_port}',flush=True)

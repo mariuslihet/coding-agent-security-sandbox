@@ -7,7 +7,9 @@ from .common import Denied,canonical,digest,redact,safe_path,reparse
 MAX_ARCHIVE=40*1024*1024
 
 def plan(app,run,checkpoint,suite):
-    _,_,work=app._active(run);base=checkpoints.load(app,checkpoint);test=app.suite_report(suite)
+    from .policies import require
+    require(app,run,'read')
+    _,_,work=app._active(run);base=checkpoints.load(app,checkpoint);require(app,base['run'],'read');test=app.suite_report(suite)
     files=checkpoints.manifest(work);current=checkpoints.fingerprint(files)
     if test['source_run']!=run or test['base_manifest']!=current:raise Denied('STALE_SUITE','Suite did not test this exact current source run')
     if test['passed'] is not True or test['source_unchanged'] is not True:raise Denied('FAILED_SUITE','A genuinely passing suite with unchanged source is required')
@@ -31,6 +33,9 @@ def plan(app,run,checkpoint,suite):
     return dict(body,sha256=hashlib.sha256(canonical(body).encode()).hexdigest())
 
 def create(app,run,checkpoint,suite,expected_plan):
+    from .policies import require
+    require(app,run,'model')
+    require(app,checkpoints.load(app,checkpoint)['run'],'model')
     proposal=plan(app,run,checkpoint,suite)
     if proposal['sha256']!=expected_plan:raise Denied('STALE_PLAN','Release plan does not match the reviewed run, baseline and suite')
     _,_,work=app._active(run);selected=[];budget=10000
@@ -65,6 +70,8 @@ def check(app,release,archive=None):
     events=[e for e in app.ledger.events() if e['payload']['kind']=='release_created' and e['payload']['data'].get('release')==release]
     if len(events)!=1:raise Denied('RELEASE','No unique local release creation receipt')
     event=events[0];receipt=event['payload']['data'];path=Path(archive) if archive is not None else app.directory/'releases'/(release+'.zip')
+    from .policies import require
+    require(app,receipt['run'],'read')
     if not path.is_file() or reparse(path) or path.stat().st_size>MAX_ARCHIVE or digest(path)!=receipt['archive_sha256']:raise Denied('RELEASE_CORRUPT','Release bytes do not match the local creation receipt')
     with zipfile.ZipFile(path) as z:
         entries=z.infolist();names=[e.filename for e in entries]

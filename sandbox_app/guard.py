@@ -1,5 +1,6 @@
 """Allowlist grammar: shell syntax is recognized and rejected, never evaluated."""
-import re,shlex
+import re,shlex,importlib.machinery
+from pathlib import Path
 from .common import Denied,safe_path,SECRET
 from .scanner import scan_text
 
@@ -24,6 +25,8 @@ def evaluate(workspace,argv):
     if argv[1] in {'-c','-','-i','-I','-S'} or argv[1].startswith('-c'): raise Denied('INLINE_CODE','Interpreter switches and inline payloads are blocked')
     if argv[1]=='-m':
         if len(argv)<3 or argv[2] not in {'py_compile','unittest'}: raise Denied('MODULE','Only py_compile and unittest are enabled')
+        for root in (Path(workspace),Path(workspace)/'.packages'):
+            if (root/argv[2]).exists() or any((root/(argv[2]+suffix)).exists() for suffix in importlib.machinery.all_suffixes()):raise Denied('MODULE_SHADOW','Workspace files cannot replace an allowlisted standard-library module')
         for arg in argv[3:]:
             if arg.startswith('-'):
                 if arg not in {'-v','-q','-b','-f','-c','-s','-p','-t','--verbose','--quiet','--failfast'}: raise Denied('FLAGS','Unsupported test flag')

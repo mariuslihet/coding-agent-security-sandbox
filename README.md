@@ -38,7 +38,7 @@ GPU startup independently verifies full layer offload before accepting answers.
 - Import a bounded real repository into a fresh execution copy. Sensitive paths
   and Git metadata are excluded; symlinks, junctions and hardlinks are refused.
 - Ask the local model questions grounded in actual repository evidence. The
-  autonomous agent can list, read inspected files, write inspected edits and
+  autonomous agent can list, search and read inspected files, write inspected edits and
   request approved commands under a finite step budget.
 - Intercept shell grammar, network/elevation/destructive tools, environment
   dumps, credential paths, inline interpreters and package managers. The enabled
@@ -53,6 +53,15 @@ GPU startup independently verifies full layer offload before accepting answers.
   remote resolution, setup code, `.pth` hooks or native extensions are executed.
 - Persist events to SQLite and a hash-chained JSONL mirror; verify both, detect
   tampering and explicitly repair only a stale mirror from a verified database.
+- Submit durable jobs with explicit idempotency, actual effect receipts,
+  cancellation and execution deadlines. Interrupted work is never replayed
+  automatically; completed results remain verifiable after a restart.
+- Apply revisioned run controls inherited by copied descendants: operation
+  holds, script allowlists and tighter output, execution and agent-step limits.
+- Export actual scanner observations as SARIF, compare checkpoint findings,
+  search inspected source and ask the GPU to explain a current finding.
+- Repeat real commands in fresh isolated copies using a pinned verification
+  plan; compare actual outputs, exits and mutations and identify regressions.
 - Use a local black-and-white workbench, CLI or token-protected loopback HTTP
   service. All displayed outcomes and timings come from actual operations.
 
@@ -67,6 +76,10 @@ Python AST and notebook inspection, local import tracing, dependency-byte audits
 and GPU-reviewed release archives are covered in the
 [inspection and release guide](docs/inspection-releases.md). These use actual
 files, installation receipts and isolated command results, with no dashboard additions.
+
+Durable task queues, cancellation and deadlines, inherited run controls, SARIF,
+literal source search, finding explanations, scanner deltas and repeated real
+verification are covered in the [operations guide](docs/operations-verification.md).
 
 ```powershell
 .\run.ps1 doctor

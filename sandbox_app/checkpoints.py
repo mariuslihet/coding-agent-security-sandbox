@@ -19,6 +19,8 @@ def discard(app,temp):
     shutil.rmtree(temp)
 
 def capture(app,run,label=''):
+    from .policies import require
+    require(app,run,'read')
     if not isinstance(label,str) or len(label)>120:raise Denied('LABEL','Checkpoint label must be at most 120 characters')
     _,_,work=app._active(run);files=manifest(work);base=app.directory/'checkpoints';blobs=base/'blobs';blobs.mkdir(parents=True,exist_ok=True)
     for name,entry in files.items():

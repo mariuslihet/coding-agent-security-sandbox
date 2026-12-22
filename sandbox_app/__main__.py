@@ -30,6 +30,24 @@ def main():
         if name=='release-create':p.add_argument('--expected-plan',required=True)
     p=sub.add_parser('release-check');p.add_argument('release_id');p.add_argument('--file')
     p=sub.add_parser('release-export');p.add_argument('release_id');p.add_argument('output')
+    for name in ('findings','sarif'):
+        p=sub.add_parser(name);p.add_argument('run_id');p.add_argument('--output');p.add_argument('--fail-on',choices=['LOW','MEDIUM','HIGH','CRITICAL'])
+    p=sub.add_parser('scan-delta');p.add_argument('run_id');p.add_argument('checkpoint_id');p.add_argument('--review',action='store_true');p.add_argument('--output');p.add_argument('--fail-on',choices=['LOW','MEDIUM','HIGH','CRITICAL'])
+    p=sub.add_parser('search');p.add_argument('run_id');p.add_argument('query');p.add_argument('--glob',action='append');p.add_argument('--ignore-case',action='store_true');p.add_argument('--limit',type=int,default=100)
+    p=sub.add_parser('explain-finding');p.add_argument('run_id');p.add_argument('finding_id')
+    for name in ('verification-plan','verification-run'):
+        p=sub.add_parser(name);p.add_argument('run_id');p.add_argument('input');p.add_argument('--repetitions',type=int,default=2)
+        if name=='verification-run':p.add_argument('--expected-plan',required=True)
+    p=sub.add_parser('verification-report');p.add_argument('verification_id')
+    p=sub.add_parser('suite-compare');p.add_argument('baseline');p.add_argument('candidate');p.add_argument('--review',action='store_true')
+    p=sub.add_parser('policy');p.add_argument('run_id')
+    p=sub.add_parser('policy-set');p.add_argument('run_id');p.add_argument('input');p.add_argument('--expected-revision',type=int,required=True)
+    for name in ('task-submit','job-status','job-list','job-cancel','job-retry'):
+        p=sub.add_parser(name);p.add_argument('--port',type=int,default=8790)
+        if name in {'job-status','job-cancel','job-retry'}:p.add_argument('job_id')
+        if name in {'task-submit','job-retry'}:p.add_argument('input')
+        if name=='task-submit':p.add_argument('--wait',action='store_true')
+        if name=='job-list':p.add_argument('--status');p.add_argument('--limit',type=int,default=100)
     for name in ['files','read','write','check','run','ask','agent','wheel-plan','wheel-install']:
         p=sub.add_parser(name);p.add_argument('run_id')
         if name in {'read','write','wheel-plan','wheel-install'}: p.add_argument('path')
@@ -41,7 +59,18 @@ def main():
         if name.startswith('wheel-'): p.add_argument('--allowlist',required=True)
     args=parser.parse_args();app=None;exitcode=0
     try:
-        if args.command=='configure':
+        if args.command in {'task-submit','job-status','job-list','job-cancel','job-retry'}:
+            from .client import Client
+            from .common import bounded_json
+            client=Client(args.port)
+            if args.command=='task-submit':
+                supplied=bounded_json(args.input,131072);operation=supplied.pop('operation');result=client.submit(operation,**supplied)
+                if args.wait:result=client.wait(result['id'])
+            elif args.command=='job-status':result=client.job(args.job_id)
+            elif args.command=='job-list':result=dict(jobs=client.jobs(args.status,args.limit))
+            elif args.command=='job-cancel':result=client.cancel(args.job_id)
+            else:result=client.retry(args.job_id,bounded_json(args.input,131072))
+        elif args.command=='configure':
             from .runtime import configure
             result=configure(args.python,args.manifest)
         elif args.command=='doctor':
@@ -86,6 +115,21 @@ def main():
             elif c=='release-create':result=app.release_create(args.run_id,args.checkpoint_id,args.suite_id,args.expected_plan)
             elif c=='release-check':result=app.release_check(args.release_id,args.file)
             elif c=='release-export':result=app.release_export(args.release_id,args.output)
+            elif c=='findings':result=app.findings(args.run_id)
+            elif c=='sarif':result=app.sarif(args.run_id)
+            elif c=='scan-delta':result=app.scan_delta(args.run_id,args.checkpoint_id,args.review)
+            elif c=='search':result=app.search(args.run_id,args.query,args.glob,not args.ignore_case,args.limit)
+            elif c=='explain-finding':result=app.explain_finding(args.run_id,args.finding_id)
+            elif c=='suite-compare':result=app.compare_suites(args.baseline,args.candidate,args.review)
+            elif c in {'verification-plan','verification-run'}:
+                from .common import bounded_json
+                commands=bounded_json(args.input,65536)
+                result=app.verification_plan(args.run_id,commands,args.repetitions) if c=='verification-plan' else app.verification_run(args.run_id,commands,args.repetitions,args.expected_plan)
+            elif c=='verification-report':result=app.verification_report(args.verification_id)
+            elif c=='policy':result=app.policy(args.run_id)
+            elif c=='policy-set':
+                from .common import bounded_json
+                result=app.policy_set(args.run_id,bounded_json(args.input),args.expected_revision)
             elif c=='files': result=app.files(args.run_id)
             elif c=='read': result=app.read(args.run_id,args.path)
             elif c=='write': result=app.write(args.run_id,args.path,Path(args.file).read_text(encoding='utf-8-sig'))
@@ -94,8 +138,18 @@ def main():
             elif c=='agent': result=app.agent(args.run_id,args.question,args.steps)
             else: result=app.wheel(args.run_id,args.path,args.allowlist,install=c=='wheel-install')
             if result.get('allowed') is False or result.get('passed') is False or result.get('consistent') is False: exitcode=2
+        if isinstance(result,dict) and (result.get('allowed') is False or result.get('passed') is False or result.get('consistent') is False):exitcode=2
+        if args.command in {'findings','sarif','scan-delta'}:
+            records=result['runs'][0]['results'] if args.command=='sarif' else result['new'] if args.command=='scan-delta' else result['findings']
+            threshold=getattr(args,'fail_on',None);levels={'LOW':1,'MEDIUM':2,'HIGH':3,'CRITICAL':4}
+            if threshold and any(levels[(r['properties']['severity'] if args.command=='sarif' else r['severity'])]>=levels[threshold] for r in records):exitcode=2
+            if args.output:
+                from .common import safe_path
+                target=Path(args.output);safe_path(target.parent,target.name,write=True)
+                with target.open('x',encoding='utf-8') as f:json.dump(result,f,indent=2,ensure_ascii=True)
+                result=dict(output=str(target.resolve()),records=len(records))
         print(json.dumps(result,indent=2,ensure_ascii=True))
-    except (Denied,ValueError,OSError,KeyError) as e:
+    except (Denied,ValueError,OSError,KeyError,TypeError,RuntimeError) as e:
         print(json.dumps(dict(error=redact(str(e)),code=getattr(e,'code','ERROR'))));exitcode=2
     finally:
         if app: app.close()

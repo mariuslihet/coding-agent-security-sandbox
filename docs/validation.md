@@ -1,5 +1,79 @@
 # Validation record
 
+## Durable operations and repeated verification — 2026-12-22
+
+The clean expanded run completed with **145 passes and one failure in 477.26
+seconds**. The failure was a genuine model-quality problem: an integer-literal
+question received only an assent. A bounded non-answer rejection and fresh GPU
+retry were added; the affected genuine CUDA workflow then passed independently
+in **89.43 seconds**. This is not a claim that the entire suite passed in one run.
+No expected answer was supplied to replace the model output.
+
+The final non-model regression run passed **157 tests in 21.04 seconds**, with
+six opt-in integrations skipped in that run. Those skips do not count as passes;
+the genuine GPU integrations and their independent results are recorded below.
+The final five checks ensure malformed local task identifiers are rejected
+before journaling, preventing nested request metadata from breaking result reads.
+
+Focused boundary validation passed **64 checks in 9.23 seconds**, including
+task-journal submission/result tampering, inherited controls, scanner reporting,
+module shadowing and exclusive local service binding. New genuine GPU operations
+passed in **98.16 seconds**: source search, finding explanation, enforced output
+limits, native cancellation and inference cancellation. Repeated verification
+passed its genuine CUDA/native integration in **111.97 seconds**, observing both
+stable output and changing actual outputs, actual command regressions and report
+tampering. The integrations ran real processes and model inference.
+
+An earlier full run had 143 passes and one client timeout spanning a user pause;
+its affected release integration independently passed in **104.16 seconds**.
+The later clean run above is the relevant full-run result.
+
+The actual application source was separately imported and inspected: 29 files,
+41 observed policy findings and 41 SARIF results. An unchanged checkpoint
+comparison retained those 41 observations with no new or resolved findings.
+These are policy observations about actual source, not a count of confirmed
+exploitable vulnerabilities. Evidence is retained in
+`data/validation-operations-real-3b51211b` and the `data/test-hour-*` directories.
+
+A final real HTTP/CUDA source validation also passed, with evidence under
+`data/validation-operations-live-c534988b`. It generated an actual explanation
+for a current source finding, reused only an explicitly idempotent task record,
+enforced read holds on stored results and inherited write holds on a restored
+fork, and verified the same 41 checkpoint observations. Original source hashes
+remained unchanged. After service restart, the completed task and exact answer
+survived without loading a model merely to retrieve history. All 23 validation
+ledger events verified, and the actual inference confirmed 29/29 GPU layers.
+
+Actual CLI checks on that saved source state verified the severity exit codes:
+SARIF with `--fail-on HIGH` exited 2 for observed findings; an unchanged
+checkpoint delta using the same threshold exited 0; literal source search exited
+0 with real matches. The exported report is `data/hour-cli.sarif`, and results
+are retained in `data/hour-cli-check.json`.
+
+Durable task records bind input/header and terminal-result digests to the existing
+ledger. Tests exercised restart interruption without automatic replay, explicit
+idempotency, exact-input retry restrictions, cancelled commands, deadlines,
+ancestor holds, source pins and stored-result access controls. Actual effects
+remain recorded after cancellation. Repeated passing observations do not prove
+universal correctness or determinism.
+
+The local model remains Qwen2.5-7B-Instruct-Q4_K_M with **29/29 layers offloaded
+to CUDA**, now using prompt version `coding-sandbox-v3`. There is no CPU inference
+fallback or fabricated model answer. All three dashboard assets and the native
+launcher source retain their pre-extension hashes. No commit or push was made.
+
+The main local service was restored after validation. All seven live native
+checks passed, the actual GPU reported ready with full offload, the durable
+worker was alive with no pending work, and the existing audit history verified.
+`data/hour-service-check.json` records those actual startup observations; the
+final task-input validation reload is recorded in `data/hour-final-service-check.json`.
+Final syntax checks covered 45 Python files; all 16 added CLI help paths and
+local documentation links passed. `data/hour-handoff.json` retains the checks
+and unchanged dashboard/native source hashes.
+
+See [operations and verification](operations-verification.md) for interfaces,
+resource limits and the precise cancellation and inheritance boundaries.
+
 ## Semantic inspection and release extension — 2026-12-21
 
 The expanded full suite passed with genuine CUDA and browser integrations:

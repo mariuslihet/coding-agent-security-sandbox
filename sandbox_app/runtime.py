@@ -1,7 +1,8 @@
 """Windows LPAC adapter. An unavailable boundary never runs on the host."""
-import json,os,shutil,socket,subprocess,sys,uuid
+import json,os,shutil,socket,subprocess,sys,uuid,time
 from pathlib import Path
 from .common import ROOT,Denied,bounded_json,digest,reparse
+from .control import Cancelled
 
 def configure(python,manifest):
     python=Path(python).resolve(); manifest=Path(manifest).resolve()
@@ -36,20 +37,32 @@ class Runtime:
         actual={p.name for p in self.runtime.iterdir() if p.is_file()}
         if actual!=set(self.cfg['runtime_files']) or any(reparse(p) or p.is_dir() for p in self.runtime.iterdir()): raise Denied('RUNTIME_CHANGED','Unexpected runtime entries')
         if any(digest(self.runtime/n)!=h for n,h in self.cfg['runtime_files'].items()): raise Denied('RUNTIME_CHANGED','Runtime file hash changed')
-    def execute(self,workspace,argv,timeout_ms=10000,output_bytes=32768):
+    def execute(self,workspace,argv,timeout_ms=10000,output_bytes=32768,cancel_event=None):
+        if cancel_event is not None and cancel_event.is_set():raise Cancelled()
         self.verify();workspace=Path(workspace).resolve()
         if reparse(workspace): raise Denied('SYMLINK','Workspace is linked')
         folder=workspace.parent;temp=folder/'temp';temp.mkdir(exist_ok=True)
         request=dict(workspace=str(workspace),runtime=str(self.runtime),temp=str(temp),argv=argv,timeout_ms=timeout_ms,output_bytes=output_bytes)
         filename=folder/('native-'+uuid.uuid4().hex+'.json');filename.write_text(json.dumps(request),encoding='utf-8')
         try:
-            child=subprocess.run([str(self.launcher),str(filename)],capture_output=True,timeout=timeout_ms/1000+20,text=True,encoding='utf-8',creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-            result=json.loads(child.stdout)
+            if cancel_event is not None and cancel_event.is_set():raise Cancelled()
+            child=subprocess.Popen([str(self.launcher),str(filename)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+            end=time.monotonic()+timeout_ms/1000+20
+            try:
+                while True:
+                    if cancel_event is not None and cancel_event.is_set():raise Cancelled()
+                    if time.monotonic()>end:raise TimeoutError('Native launcher did not finish within its bound')
+                    try:stdout,stderr=child.communicate(timeout=.1);break
+                    except subprocess.TimeoutExpired:pass
+            except BaseException:
+                if child.poll() is None:child.kill()
+                child.communicate(timeout=10);raise
+            result=json.loads(stdout)
             if not result.get('ok') or result.get('appcontainer') is not True or result.get('capabilities')!=0: raise Denied('ISOLATION_FAILED',str(result.get('error','Isolation evidence missing')))
             return result
         finally: filename.unlink(missing_ok=True)
 
-def doctor(directory):
+def doctor(directory,cancel_event=None):
     """Live checks use a disposable canary, never actual host credentials."""
     root=Path(directory).resolve()/('probe-'+uuid.uuid4().hex);work=root/'workspace';work.mkdir(parents=True)
     canary=root/'outside-canary.txt';canary.write_text(uuid.uuid4().hex,encoding='utf-8')
@@ -77,7 +90,7 @@ r['environment_scrubbed']=set(os.environ)<=set(['LOCALAPPDATA','SYSTEMROOT','WIN
 print(json.dumps(r))
 '''%(str(canary),str(canary),str(Path(config()['runtime'])/'forbidden.txt'),port)
     (work/'probe.py').write_text(probe,encoding='utf-8')
-    try: result=Runtime().execute(work,['-I','-S','probe.py'],output_bytes=8192)
+    try: result=Runtime().execute(work,['-I','-S','probe.py'],output_bytes=8192,cancel_event=cancel_event)
     finally: listener.close()
     try: checks=json.loads(result['stdout'])
     except ValueError: checks={}

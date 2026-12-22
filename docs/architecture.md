@@ -117,8 +117,12 @@ replay an interrupted command or infer a missing model answer.
 
 Runs are `READY` or `CONTAINED`. Containment blocks later file/agent operations;
 the operator creates a fresh copy for more work. GPU and server task statuses
-reflect actual processes. In-memory web jobs are not replayed after restart;
-durable intent/result receipts remain in the ledger. A killed launcher may leave
+reflect actual processes. Web task metadata/results are durable, unfinished tasks
+become `INTERRUPTED` on restart, and input is never automatically replayed.
+Submission/result/error digests are bound to local ledger receipts; cancellation
+preserves actual committed effects. Inherited operator controls restrict content,
+execution, model use, script targets and resource/step budgets. See the
+[operations contract](operations-verification.md). A killed launcher may leave
 its empty AppContainer profile or ACL identity behind; no still-running process
 is authorized by that fact, and the launcher Job Object is kill-on-close.
 
