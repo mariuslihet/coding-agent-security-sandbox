@@ -77,6 +77,45 @@ def test_retry_requires_exact_resupplied_read_only_input(active):
     retry=m.retry(job['id'],dict(operation='check',run=run,argv=['printenv']))
     assert retry['parent']==job['id'] and wait(m,retry['id'])['status']=='DONE'
 
+
+def test_worker_waiting_for_engine_lock_remains_queued_and_cancels_immediately(active):
+    app,run,m=active
+    with app.lock:
+        job=m.submit(dict(operation='check',run=run,argv=['printenv']))
+        end=time.monotonic()+3
+        while not m.queue.empty() and time.monotonic()<end:time.sleep(.01)
+        assert m.queue.empty() and m.get(job['id'])['status']=='QUEUED'
+        cancelled=m.cancel(job['id'])
+        assert cancelled['status']=='CANCELLED' and not cancelled['effects']['events']
+        assert job['id'] not in m.pending and job['id'] not in m.controls
+    assert m.get(job['id'])['status']=='CANCELLED' and app._gpu is None
+
+
+def test_repeated_queued_cancellation_does_not_accumulate_waiting_entries(active):
+    app,run,m=active
+    with app.lock:
+        for _ in range(20):
+            job=m.submit(dict(operation='check',run=run,argv=['printenv']))
+            assert m.cancel(job['id'])['status']=='CANCELLED'
+            assert m.queue.empty() and not m.pending
+    assert m.health()['pending']==0 and app._gpu is None
+
+
+def test_read_holds_cover_denied_results_and_failed_messages_but_not_status(active):
+    app,run,m=active
+    denied=m.submit(dict(operation='check',run=run,argv=['printenv']));assert wait(m,denied['id'])['result']['allowed'] is False
+    failed=m.submit(dict(operation='ask',run=run,question=17));assert wait(m,failed['id'])['status']=='FAILED'
+    app.policy_set(run,dict(DEFAULT,blocked=['read']),0)
+    for identifier in (denied['id'],failed['id']):
+        with pytest.raises(Denied) as e:m.get(identifier)
+        assert e.value.code=='POLICY_HOLD'
+    metadata=m.listing();error=next(r for r in metadata if r['id']==failed['id'])['error']
+    assert error=={'code':'QUESTION'} and all('result' not in row for row in metadata)
+    with app.lock:
+        pending=m.submit(dict(operation='ask',run=run,question='Actual held source question'))
+        assert m.cancel(pending['id'])['status']=='CANCELLED'
+    assert app._gpu is None
+
 def test_controls_inherit_and_cannot_be_weakened_by_fork(active):
     app,run,m=active;cp=app.checkpoint(run);fork=app.restore(cp['id'])['run']
     held=dict(DEFAULT,blocked=['write'],timeout_ms=250,output_bytes=512,agent_steps=1,scripts=['main.py'])

@@ -1,5 +1,94 @@
 # Validation record
 
+## Source-aware coding and execution outputs — 2026-12-23
+
+New genuine GPU integrations passed before the broad regression run: source
+context, generated patch/experiment and targeted execution in **146.81 seconds**;
+the expanded proposal/failed-run repair pair in **248.21 seconds**; and actual
+failed-run artifact capture/export plus GPU interpretation in **110.05 seconds**.
+All used the pinned local Qwen CUDA runtime, with **29/29 layers offloaded** and
+no model doubles, CPU inference fallback or substituted answers.
+
+The repair integration first performed an actual behavior-preserving refactor,
+observed the real pre-existing failing unittest, supplied its actual stderr and
+exit to a new GPU proposal, and observed the repair pass in a fresh isolated copy.
+The artifact integration retained JSON and PNG outputs from a genuine exit-code-2
+process, exported byte-identical data, rejected later workspace drift and blob
+tampering, and enforced read holds on captured data and stored task results.
+
+Source refresh passed **12 actual-directory checks in 5.53 seconds**, including
+local-edit preservation across repeated refreshes, add/delete/modify conflicts,
+stale source/copy/control plans, quarantined incoming source, dependency-store
+and file/directory conflicts, inherited holds and actual HTTP task completion.
+The later case-alias/Git-metadata boundary set passed **38 checks in 6.15 seconds**.
+
+Broad non-model testing exposed a real queue-state race: a worker waiting for
+the engine lock could mark a task running before it began work, making immediate
+retry after cancellation unreliable. It now remains queued until it acquires
+the lock; queued cancellation releases its pending input immediately. The
+deterministic regression and related boundaries passed **59 checks in 19.28
+seconds**. Later source checks cover actual empty files with no invented line
+numbers and deleted-module import impact; **19 passed in 5.95 seconds**.
+
+The first full integration run completed with **194 passes and one failure in
+1075.65 seconds** and exposed a genuine model-quality failure:
+the model analysis identified the actual captured integer, but its response
+contained a corrupted numeric token. A bounded exact-numeric grounding check
+now rejects that response and permits one fresh real GPU inference. It neither
+copies the expected fact into the answer nor returns the model's analysis as a
+replacement answer. Missing evidence and repeated inference failure remain
+explicit. The check is not a general factual-correctness proof.
+
+Evidence is retained in `data/test-coding-gpu-initial`,
+`data/test-coding-repair-gpu`, `data/test-coding-artifacts-gpu`,
+`data/test-source-refresh-initial`, `data/test-sourcework-queue-corrected`,
+`data/test-sourcework-git-case` and adjacent sourcework validation directories.
+Temporary test repositories and generated arithmetic/media outputs
+are actual executed test inputs/results, never production observations or AI
+answer substitutes.
+
+The expanded 202-test integration run completed with **200 passes and two
+failures in 1051.24 seconds**. Both failures were genuine numeric-answer problems;
+the app returned explicit unavailability instead of a substituted answer. The
+question path now requests the direct answer before analysis under a dedicated
+ordered schema, using prompt version `coding-sandbox-v5`. The fact-grounding
+check is restricted to literal/recorded facts, not newly calculated values.
+Both affected actual HTTP/CUDA/LPAC/release/checkpoint workflows then passed
+independently: **2 passed in 245.81 seconds**, under
+`data/test-sourcework-direct-answer-gpu`. This is not a claim that the entire
+suite passed in a single run.
+
+The final non-model run passed **194 checks in 40.84 seconds**, with nine opt-in
+integrations skipped in that run. After the final question-format change,
+source/task boundaries passed **53 checks in 15.42 seconds**. Failed and denied
+job bodies now respect source/descendant read holds; listings retain status and
+error codes without potentially source-bearing message bodies. Queued cancellation
+remains available under a read hold. These boundaries use real requests and
+actual scanner/validation denials, never fake model responses.
+
+Actual-project metadata validation inspected **34 files**, indexed **159 symbols**
+from **21 parsed Python files**, and reported **10 quarantined files** under the
+current heuristic policy. Those observations are not confirmed-vulnerability
+counts. It selected real `TaskControl.cancel` source, enforced a read hold,
+tracked an actual unchanged import baseline, verified no incoming refresh changes,
+and revalidated the source index after restart. All original source hashes stayed
+unchanged and all eight validation events verified. No model was used for this
+deterministic metadata check. Evidence is under
+`data/validation-sourcework-metadata-fef7b283`.
+
+The final service was restored with prompt version `coding-sandbox-v5`.
+All seven actual native isolation probes passed, the actual model confirmed
+**29/29 GPU layers**, the durable worker was alive with no pending work, and
+the existing audit history verified. Startup evidence is retained in
+`data/sourcework-service-check.json`; the capability/source-hash handoff is
+`data/sourcework-handoff.json`. Nothing was committed or pushed.
+
+All **26 added CLI help paths**, 53 Python syntax files and local documentation
+links were checked. Dashboard and native launcher source hashes still match
+`data/baseline-sourcework-794fcf05/hashes.json`. See the
+[source-aware workflow guide](source-coding-workflows.md) for all interfaces and
+their bounded coverage. No commit or push was made.
+
 ## Durable operations and repeated verification — 2026-12-22
 
 The clean expanded run completed with **145 passes and one failure in 477.26

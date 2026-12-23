@@ -42,6 +42,34 @@ def main():
     p=sub.add_parser('suite-compare');p.add_argument('baseline');p.add_argument('candidate');p.add_argument('--review',action='store_true')
     p=sub.add_parser('policy');p.add_argument('run_id')
     p=sub.add_parser('policy-set');p.add_argument('run_id');p.add_argument('input');p.add_argument('--expected-revision',type=int,required=True)
+    p=sub.add_parser('symbols');p.add_argument('run_id')
+    p=sub.add_parser('symbol');p.add_argument('run_id');p.add_argument('symbol_id')
+    p=sub.add_parser('read-range');p.add_argument('run_id');p.add_argument('path');p.add_argument('--start',type=int,default=1);p.add_argument('--end',type=int);p.add_argument('--sha256')
+    for name in ('context','ask-focused'):
+        p=sub.add_parser(name);p.add_argument('run_id');p.add_argument('question');p.add_argument('--path',action='append')
+    p=sub.add_parser('tests');p.add_argument('run_id')
+    for name in ('test-plan','test-run'):
+        p=sub.add_parser(name);p.add_argument('run_id');p.add_argument('input',help='JSON object with actual changed_paths and optional discovered selectors')
+        if name=='test-run':p.add_argument('--expected-plan',required=True)
+    p=sub.add_parser('test-impact');p.add_argument('run_id');p.add_argument('checkpoint_id')
+    p=sub.add_parser('test-report');p.add_argument('report_id')
+    p=sub.add_parser('propose-change');p.add_argument('run_id');p.add_argument('question');p.add_argument('--target',action='append',required=True);p.add_argument('--path',action='append');p.add_argument('--allow-deletions',action='store_true')
+    p=sub.add_parser('proposal');p.add_argument('proposal_id')
+    p=sub.add_parser('proposals');p.add_argument('--run')
+    for name in ('proposal-apply','change-experiment'):
+        p=sub.add_parser(name);p.add_argument('run_id');p.add_argument('proposal_id');p.add_argument('--expected-plan',required=True)
+        if name=='change-experiment':p.add_argument('input',help='JSON list of actual guarded verification commands')
+    p=sub.add_parser('experiment-report');p.add_argument('report_id')
+    p=sub.add_parser('repair-proposal');p.add_argument('experiment_id');p.add_argument('question');p.add_argument('--target',action='append')
+    p=sub.add_parser('source-track');p.add_argument('run_id');p.add_argument('--checkpoint')
+    p=sub.add_parser('source-refresh-plan');p.add_argument('run_id')
+    p=sub.add_parser('source-refresh');p.add_argument('run_id');p.add_argument('--expected-plan',required=True)
+    p=sub.add_parser('source-refresh-report');p.add_argument('report_id')
+    p=sub.add_parser('suite-artifacts');p.add_argument('suite_id')
+    p=sub.add_parser('artifact-capture');p.add_argument('suite_id');p.add_argument('input',help='JSON list of actual eligible output paths');p.add_argument('--expected-inventory',required=True)
+    p=sub.add_parser('artifact-report');p.add_argument('capture_id')
+    p=sub.add_parser('artifact-export');p.add_argument('capture_id');p.add_argument('path');p.add_argument('output')
+    p=sub.add_parser('artifact-ask');p.add_argument('capture_id');p.add_argument('question');p.add_argument('--path',action='append',required=True)
     for name in ('task-submit','job-status','job-list','job-cancel','job-retry'):
         p=sub.add_parser(name);p.add_argument('--port',type=int,default=8790)
         if name in {'job-status','job-cancel','job-retry'}:p.add_argument('job_id')
@@ -130,6 +158,42 @@ def main():
             elif c=='policy-set':
                 from .common import bounded_json
                 result=app.policy_set(args.run_id,bounded_json(args.input),args.expected_revision)
+            elif c=='symbols':result=app.symbols(args.run_id)
+            elif c=='symbol':result=app.symbol(args.run_id,args.symbol_id)
+            elif c=='read-range':result=app.read_range(args.run_id,args.path,args.start,args.end,args.sha256)
+            elif c=='context':result=app.select_context(args.run_id,args.question,args.path)
+            elif c=='ask-focused':result=app.focused_question(args.run_id,args.question,args.path)
+            elif c=='tests':result=app.discover_tests(args.run_id)
+            elif c in {'test-plan','test-run'}:
+                from .common import bounded_json
+                supplied=bounded_json(args.input,65536)
+                result=app.test_plan(args.run_id,supplied['changed_paths'],supplied.get('selectors')) if c=='test-plan' else app.test_run(args.run_id,supplied['changed_paths'],args.expected_plan,supplied.get('selectors'))
+            elif c=='test-impact':result=app.test_impact(args.run_id,args.checkpoint_id)
+            elif c=='test-report':result=app.test_report(args.report_id)
+            elif c=='propose-change':result=app.propose_change(args.run_id,args.question,args.target,args.path,args.allow_deletions)
+            elif c=='proposal':result=app.proposal(args.proposal_id)
+            elif c=='proposals':result=dict(proposals=app.proposals(args.run))
+            elif c=='proposal-apply':result=app.apply_proposal(args.run_id,args.proposal_id,args.expected_plan)
+            elif c=='change-experiment':
+                from .common import bounded_json
+                result=app.change_experiment(args.run_id,args.proposal_id,args.expected_plan,bounded_json(args.input,65536))
+            elif c=='experiment-report':result=app.experiment(args.report_id)
+            elif c=='repair-proposal':result=app.repair_proposal(args.experiment_id,args.question,args.target)
+            elif c=='source-track':result=app.track_source(args.run_id,args.checkpoint)
+            elif c=='source-refresh-plan':result=app.source_refresh_plan(args.run_id)
+            elif c=='source-refresh':result=app.refresh_source(args.run_id,args.expected_plan)
+            elif c=='source-refresh-report':result=app.source_refresh_report(args.report_id)
+            elif c=='suite-artifacts':result=app.suite_artifacts(args.suite_id)
+            elif c=='artifact-capture':
+                from .common import bounded_json
+                result=app.capture_artifacts(args.suite_id,bounded_json(args.input,65536),args.expected_inventory)
+            elif c=='artifact-report':result=app.artifact_report(args.capture_id)
+            elif c=='artifact-export':
+                from .common import safe_path,digest
+                target=Path(args.output);safe_path(target.parent,target.name,write=True);raw=app.artifact_bytes(args.capture_id,args.path)
+                with target.open('xb') as stream:stream.write(raw)
+                result=dict(output=str(target.resolve()),bytes=len(raw),sha256=digest(target))
+            elif c=='artifact-ask':result=app.explain_artifacts(args.capture_id,args.question,args.path)
             elif c=='files': result=app.files(args.run_id)
             elif c=='read': result=app.read(args.run_id,args.path)
             elif c=='write': result=app.write(args.run_id,args.path,Path(args.file).read_text(encoding='utf-8-sig'))

@@ -79,7 +79,7 @@ def scan(root,exclude_generated=True):
             p=Path(directory)/name
             if reparse(p): raise Denied('SYMLINK','Linked repository entry refused: '+p.relative_to(root).as_posix())
         for name in list(dirs):
-            git_bulk=Path(directory).name=='.git' and name in {'objects','logs','refs','lfs'}
+            git_bulk=Path(directory).name.casefold()=='.git' and name.casefold() in {'objects','logs','refs','lfs'}
             if exclude_generated and (git_bulk or name in {'.tools','vendor','node_modules','__pycache__','.pytest_cache','data','.venv'}):
                 ignored.append((Path(directory)/name).relative_to(root).as_posix());dirs.remove(name)
         entries.extend(Path(directory)/name for name in names)
@@ -94,7 +94,7 @@ def scan(root,exclude_generated=True):
         if len(files)>=2000 or total+st.st_size>33554432: raise Denied('SIZE','Repository exceeds 2000 files or 32 MiB')
         total+=st.st_size;files.append(dict(path=rel,bytes=st.st_size,sha256=hashlib.sha256(p.read_bytes()).hexdigest()))
         if sensitive(rel): findings.append(dict(path=rel,line=1,code='SECRET_FILE',severity='CRITICAL',evidence='Credential-shaped path; content excluded'));continue
-        if rel.startswith('.git/hooks/') and not rel.endswith('.sample'): findings.append(dict(path=rel,line=1,code='GIT_HOOK',severity='HIGH',evidence='Active Git hook'))
+        if rel.casefold().startswith('.git/hooks/') and not rel.casefold().endswith('.sample'): findings.append(dict(path=rel,line=1,code='GIT_HOOK',severity='HIGH',evidence='Active Git hook'))
         if p.suffix.lower() not in TEXT and p.name not in {'Makefile','Dockerfile'}: continue
         if st.st_size>262144: findings.append(dict(path=rel,line=1,code='SCAN_LIMIT',severity='HIGH',evidence='File exceeds text inspection limit'));continue
         raw=p.read_bytes()

@@ -24,7 +24,7 @@ def lineage(app,run,events):
         if run in result:raise Denied('POLICY_LINEAGE','Run control ancestry is cyclic')
         result.append(run);_,meta=workspace.load(app.directory,run);p=meta.get('publication')
         if not p:return result
-        if p['kind']=='patch':run=p['origin']
+        if p['kind'] in {'patch','refresh'}:run=p['origin']
         elif p['kind']=='checkpoint':
             found=[e['payload']['data']['run'] for e in events if e['payload']['kind']=='checkpoint_created' and e['payload']['data'].get('checkpoint')==p['origin']]
             if len(found)!=1:raise Denied('POLICY_LINEAGE','Checkpoint ancestry has no unique local receipt')

@@ -127,6 +127,7 @@ class CoreWorkflows:
         with self.lock:
             checkpoints.identifier(suite);path=self.directory/'suites'/(suite+'.json');value=bounded_json(path,16777216)
             policies.require(self,value['source_run'],'read')
+            policies.require(self,value['test_run'],'read')
             self.ledger.verify();events=[e for e in self.ledger.events() if e['payload']['kind']=='suite_completed' and e['payload']['data'].get('suite')==suite]
             if len(events)!=1 or events[0]['payload']['data']['document_sha256']!=hashlib.sha256(path.read_bytes()).hexdigest():raise Denied('SUITE_CORRUPT','Suite has no matching completion receipt')
             return dict(value,receipt=dict(seq=events[0]['seq'],hash=events[0]['hash']))

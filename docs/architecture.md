@@ -133,6 +133,20 @@ No command, answer or execution result is reconstructed by that repair.
 
 ## Limits and exclusions
 
+Source-aware workflows parse bounded definitions and static unittest/import
+relationships without host imports. Generated proposals bind complete target
+text, actual preconditions, source and controls; a separate GPU review gates
+publication into a new copy. Failed-run repair context comes only from verified
+executed failures. Targeted results distinguish process success from observed
+test counts and skipped/empty runs. See the [source workflow contract](source-coding-workflows.md).
+
+Three-way refresh reads only the original source path from its import receipt,
+preserves local-only changes, refuses conflicts and publishes a new descendant.
+It advances a recorded incoming-source baseline without replacing originals.
+Execution artifact captures preserve actual witnessed output bytes; later
+workspace changes invalidate new capture eligibility, not already recorded
+history. Capture/export is not release authorization or execution approval.
+
 The initial implementation supports Windows x64 and a fixed Python workload
 profile. It does not claim Linux/container support, a general shell AST, arbitrary
 agent-framework interception, unrestricted language runtimes, full npm lockfile

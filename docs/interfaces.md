@@ -12,6 +12,10 @@ inventories and verified release downloads are documented in the
 Durable task, cancellation, inherited-control, SARIF, source-search and repeated
 verification interfaces are documented in the [operations guide](operations-verification.md).
 
+Source symbols/ranges, focused questions, unittest discovery/impact execution,
+GPU proposals and failed-run repairs, three-way source refresh and execution
+artifact APIs are documented in the [source-aware coding guide](source-coding-workflows.md).
+
 The local server binds only `127.0.0.1`. Host headers, optional origins and
 cross-site request metadata are checked. API reads (except session bootstrap)
 and all writes require the random `X-Sandbox-Token`. POST requires bounded JSON.

@@ -1,11 +1,33 @@
 """Durable local task journal; queued input is never automatically replayed."""
-import hashlib,json,queue,re,sqlite3,threading,time,uuid
+import hashlib,json,re,sqlite3,threading,time,uuid
+from collections import deque
 from .common import Denied,canonical,redact,redact_object
 from .control import TaskControl,Cancelled
 
 OPERATIONS={'ask','agent','check','run','doctor','gpu-start','gpu-stop','patch-apply','change-review','suite','ask-related','release-create','scan-delta-review','explain-finding','search','verification-run','suite-compare-review'}
+OPERATIONS|={'ask-focused','propose-change','proposal-apply','change-experiment','test-run','repair-proposal','source-refresh'}
+OPERATIONS|={'artifact-capture','artifact-ask'}
 TERMINAL={'DONE','FAILED','CANCELLED','INTERRUPTED'}
 RETRYABLE={'ask','ask-related','check','change-review','doctor','gpu-start','gpu-stop','scan-delta-review','explain-finding','search','suite-compare-review'}
+RETRYABLE|={'ask-focused'}
+RETRYABLE|={'artifact-ask'}
+
+
+class WorkQueue:
+    """One-worker queue with actual removal of cancelled waiting IDs."""
+    def __init__(self):self.items=deque();self.ready=threading.Condition()
+    def put(self,item):
+        with self.ready:self.items.append(item);self.ready.notify()
+    def get(self):
+        with self.ready:
+            while not self.items:self.ready.wait()
+            return self.items.popleft()
+    def remove(self,item):
+        with self.ready:
+            try:self.items.remove(item)
+            except ValueError:pass  # The worker may already be waiting for the engine lock.
+    def empty(self):
+        with self.ready:return not self.items
 
 class JobStore:
     def __init__(self,directory):
@@ -33,7 +55,7 @@ class JobStore:
 
 class TaskManager:
     def __init__(self,app):
-        self.app=app;self.store=JobStore(app.directory);self.lock=threading.RLock();self.pending={};self.controls={};self.queue=queue.Queue();self.closed=False
+        self.app=app;self.store=JobStore(app.directory);self.lock=threading.RLock();self.pending={};self.controls={};self.queue=WorkQueue();self.closed=False
         with self.store.connect() as c:unfinished=c.execute("SELECT id FROM jobs WHERE status IN ('QUEUED','RUNNING','CANCEL_REQUESTED')").fetchall()
         if len(unfinished)>16:raise Denied('TASK_JOURNAL','Persisted active task count exceeds the queue boundary')
         for item in unfinished:
@@ -48,7 +70,7 @@ class TaskManager:
         if key is not None and (not isinstance(key,str) or not re.fullmatch('[A-Za-z0-9_.-]{1,80}',key)):raise Denied('REQUEST_ID','Use a bounded literal idempotency key')
         raw=canonical(data)
         data=json.loads(raw)  # Freeze nested caller-owned lists before hashing/executing asynchronous work.
-        for field in ('run','checkpoint','suite','baseline','candidate'):
+        for field in ('run','checkpoint','suite','baseline','candidate','proposal','experiment','capture'):
             if field in data and (not isinstance(data[field],str) or not re.fullmatch('[0-9a-f]{32}',data[field])):raise Denied('TASK_TARGET','Task '+field+' must be an actual 32-character local identifier')
         budget=data.get('budget_seconds',300)
         if type(budget)is not int or not 1<=budget<=300:raise Denied('TASK_BUDGET','A task wall budget must be 1–300 seconds')
@@ -62,7 +84,7 @@ class TaskManager:
                     if old['payload_sha256']!=sha:raise Denied('REQUEST_REUSE','Idempotency key already names different actual input')
                     return dict(self.get(old['id']),reused=True)
             if len(self.pending)>=16:raise Denied('QUEUE_FULL','At most sixteen active or queued tasks are accepted')
-            job=uuid.uuid4().hex;now=time.time_ns();summary={k:data[k] for k in ('run','checkpoint','suite','entry','baseline','candidate') if k in data};summary['budget_seconds']=budget
+            job=uuid.uuid4().hex;now=time.time_ns();summary={k:data[k] for k in ('run','checkpoint','suite','entry','baseline','candidate','proposal','experiment','capture') if k in data};summary['budget_seconds']=budget
             with self.store.connect() as c:c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',(job,'QUEUED',data['operation'],sha,key,now,now,canonical(redact_object(summary)),None,None,parent))
             self.app.ledger.append('task_submitted',dict(job=job,operation=data['operation'],payload_sha256=sha,request_id=key,request_key_sha256=hashlib.sha256(key.encode()).hexdigest() if key is not None else None,summary_sha256=hashlib.sha256(canonical(redact_object(summary)).encode()).hexdigest(),created_ns=now,parent=parent))
             self.pending[job]=data;self.controls[job]=TaskControl(job);self.queue.put(job)
@@ -91,14 +113,30 @@ class TaskManager:
             if row['error' if key=='result' else 'result'] is not None:raise Denied('TASK_JOURNAL','Task has contradictory terminal payloads')
         elif terminal:raise Denied('TASK_JOURNAL','Terminal task was changed back to a live state')
         elif row['result'] is not None:raise Denied('TASK_JOURNAL','Unfinished task cannot contain a successful result')
-        if include_result and row['result'] is not None and row['result'].get('allowed') is not False:
+        if include_result and (row['result'] is not None or row['status']=='FAILED'):
             from .policies import require
-            sources={row['summary'].get('run')}|{row['result'].get(k) for k in ('run','source_run','baseline_run','candidate_run')}
-            for source in sources-{None}:require(self.app,source,'read')
+            from . import records
+            keys=('run','source_run','baseline_run','candidate_run','test_run','proposed_run','result_run')
+            sources={v for v in [row['summary'].get('run'),*[(row['result'] or {}).get(k) for k in keys]] if isinstance(v,str)}
+            for field,collection in [('proposal','proposals'),('experiment','experiments'),('capture','artifact_captures')]:
+                identifier=row['summary'].get(field)
+                if identifier and any(e['payload']['kind']==collection+'_created' and e['payload']['data'].get('id')==identifier for e in events):
+                    document=records.load(self.app,collection,identifier)
+                    sources.update(document[k] for k in keys if isinstance(document.get(k),str))
+            if row['summary'].get('suite'):
+                for event in events:
+                    data=event['payload']['data']
+                    if event['payload']['kind']=='suite_started' and data.get('suite')==row['summary']['suite']:sources.update(data[k] for k in ('source_run','test_run'))
+            known={e['payload']['data']['id'] for e in events if e['payload']['kind']=='run_created'}|{e['payload']['data']['run'] for e in events if e['payload']['kind']=='fork_committed'}
+            for source in sources&known:require(self.app,source,'read')
         if not include_result:row.pop('result',None)
         return dict(row,effects=self.effects(job))
     def listing(self,status=None,limit=100):
-        with self.lock:return [{k:v for k,v in self._get(row['id'],include_result=False).items() if k not in {'effects'}} for row in self.store.listing(status,limit)]
+        with self.lock:
+            values=[{k:v for k,v in self._get(row['id'],include_result=False).items() if k not in {'effects'}} for row in self.store.listing(status,limit)]
+            for value in values:
+                if value['error'] is not None:value['error']=dict(code=value['error']['code'])
+            return values
     def health(self):
         with self.store.connect() as c:counts={row['status']:row['n'] for row in c.execute('SELECT status,COUNT(*) AS n FROM jobs GROUP BY status')}
         return dict(states=counts,accepting=not self.closed,worker_alive=self.thread.is_alive(),pending=len(self.pending),capacity=16)
@@ -113,6 +151,7 @@ class TaskManager:
             self.app.ledger.append('task_cancel_requested',dict(job=job,previous_state=row['status']))
             if status=='CANCELLED':self.app.ledger.append('task_finished',dict(job=job,state=status,error_sha256=hashlib.sha256(canonical(error).encode()).hexdigest()))
             self.store.update(job,status,error=error)
+            if status=='CANCELLED':self.pending.pop(job,None);self.controls.pop(job,None);self.queue.remove(job)
             return self.get(job)
     def retry(self,job,data):
         old=self.get(job)
@@ -139,6 +178,15 @@ class TaskManager:
         if op=='explain-finding':return app.explain_finding(data['run'],data['finding'])
         if op=='search':return app.search(data['run'],data['query'],data.get('patterns'),data.get('case_sensitive',True),data.get('limit',100))
         if op=='verification-run':return app.verification_run(data['run'],data['commands'],data.get('repetitions',2),data['expected_plan'])
+        if op=='ask-focused':return app.focused_question(data['run'],data['question'],data.get('paths'))
+        if op=='propose-change':return app.propose_change(data['run'],data['question'],data['targets'],data.get('paths'),data.get('allow_deletions',False))
+        if op=='proposal-apply':return app.apply_proposal(data['run'],data['proposal'],data['expected_plan'])
+        if op=='change-experiment':return app.change_experiment(data['run'],data['proposal'],data['expected_plan'],data['commands'])
+        if op=='test-run':return app.test_run(data['run'],data['changed_paths'],data['expected_plan'],data.get('selectors'))
+        if op=='repair-proposal':return app.repair_proposal(data['experiment'],data['question'],data.get('targets'))
+        if op=='source-refresh':return app.refresh_source(data['run'],data['expected_plan'])
+        if op=='artifact-capture':return app.capture_artifacts(data['suite'],data['paths'],data['expected_inventory'])
+        if op=='artifact-ask':return app.explain_artifacts(data['capture'],data['question'],data['paths'])
         if op=='suite-compare-review':return app.compare_suites(data['baseline'],data['candidate'],True)
         if op=='doctor':
             from .runtime import doctor
@@ -153,9 +201,11 @@ class TaskManager:
                 data=self.pending.get(job);control=self.controls.get(job)
                 if data is None:continue
                 if control.event.is_set():self.pending.pop(job,None);self.controls.pop(job,None);continue
-                self.store.update(job,'RUNNING')
             try:
                 with self.app.lock,self.app.controls.bind(control),self.app.ledger.task_context(job):
+                    with self.lock:
+                        if control.event.is_set():continue
+                        self.store.update(job,'RUNNING')
                     control.check();self.app.ledger.append('task_started',dict(job=job,operation=data['operation'],budget_seconds=data.get('budget_seconds',300)))
                     timer=threading.Timer(data.get('budget_seconds',300),lambda:control.cancel('DEADLINE_EXCEEDED','Task reached its actual wall-clock budget; inspect committed effect receipts'));timer.daemon=True;timer.start()
                     try:result=self._execute(data,control);control.check()

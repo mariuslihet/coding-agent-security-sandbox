@@ -62,10 +62,22 @@ GPU startup independently verifies full layer offload before accepting answers.
   search inspected source and ask the GPU to explain a current finding.
 - Repeat real commands in fresh isolated copies using a pinned verification
   plan; compare actual outputs, exits and mutations and identify regressions.
+- Navigate actual Python symbols and source ranges, select bounded evidence for
+  GPU questions, discover unittest methods and plan tests from real import impact.
+- Generate target-restricted patches with the GPU, inspect pinned proposals,
+  test them in separate copies and request repairs from actual failed executions.
+- Refresh a copy from its original directory using a recorded three-way baseline,
+  retaining independent local edits and refusing conflicts or stale plans.
+- Capture actual execution outputs, export their verified bytes and ask the GPU
+  about captured text. Failed commands can retain real debugging artifacts.
 - Use a local black-and-white workbench, CLI or token-protected loopback HTTP
   service. All displayed outcomes and timings come from actual operations.
 
 ## CLI
+
+See [source-aware coding workflows](docs/source-coding-workflows.md) for symbol
+navigation, targeted tests, GPU proposals/repairs, source refresh and artifact
+capture through the CLI, Python client and local HTTP API.
 
 Additional core workflows include verified checkpoints, restoration into new
 workspaces, pinned multi-file batches with real GPU review, actual isolated test

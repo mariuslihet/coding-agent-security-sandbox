@@ -34,6 +34,66 @@ class Client:
             time.sleep(.2)
         raise TimeoutError('Client wait expired; inspect the actual job '+job+' before submitting it again')
     def task(self,operation,**data):return self.wait(self.submit(operation,**data)['id'])
+    def symbols(self,run):
+        from urllib.parse import urlencode
+        return self.request('/api/symbols?'+urlencode(dict(run=run)))
+    def symbol(self,run,identifier):
+        from urllib.parse import urlencode
+        return self.request('/api/symbol?'+urlencode(dict(run=run,id=identifier)))
+    def read_range(self,run,path,start=1,end=None,expected_sha256=None):return self.request('/api/read-range',dict(run=run,path=path,start=start,end=end,expected_sha256=expected_sha256))
+    def select_context(self,run,question,paths=None):return self.request('/api/context',dict(run=run,question=question,paths=paths))
+    def ask_focused(self,run,question,paths=None):return self.task('ask-focused',run=run,question=question,paths=paths)
+    def discover_tests(self,run):
+        from urllib.parse import urlencode
+        return self.request('/api/tests?'+urlencode(dict(run=run)))
+    def test_plan(self,run,changed_paths,selectors=None):return self.request('/api/test-plan',dict(run=run,changed_paths=changed_paths,selectors=selectors))
+    def test_impact(self,run,checkpoint,selectors=None):return self.request('/api/test-impact',dict(run=run,checkpoint=checkpoint,selectors=selectors))
+    def test_run(self,run,changed_paths,expected_plan,selectors=None):return self.task('test-run',run=run,changed_paths=changed_paths,expected_plan=expected_plan,selectors=selectors)
+    def test_report(self,identifier):
+        from urllib.parse import urlencode
+        return self.request('/api/test-report?'+urlencode(dict(id=identifier)))
+    def propose_change(self,run,question,targets,paths=None,allow_deletions=False):return self.task('propose-change',run=run,question=question,targets=targets,paths=paths,allow_deletions=allow_deletions)
+    def proposal(self,identifier):
+        from urllib.parse import urlencode
+        return self.request('/api/proposal?'+urlencode(dict(id=identifier)))
+    def proposals(self,run=None):
+        from urllib.parse import urlencode
+        return self.request('/api/proposals'+('?'+urlencode(dict(run=run)) if run else ''))['proposals']
+    def apply_proposal(self,run,proposal,expected_plan):return self.task('proposal-apply',run=run,proposal=proposal,expected_plan=expected_plan)
+    def change_experiment(self,run,proposal,expected_plan,commands):return self.task('change-experiment',run=run,proposal=proposal,expected_plan=expected_plan,commands=commands)
+    def experiment(self,identifier):
+        from urllib.parse import urlencode
+        return self.request('/api/experiment?'+urlencode(dict(id=identifier)))
+    def repair_proposal(self,experiment,question,targets=None):return self.task('repair-proposal',experiment=experiment,question=question,targets=targets)
+    def track_source(self,run,checkpoint=None):return self.request('/api/source-track',dict(run=run,checkpoint=checkpoint))
+    def source_refresh_plan(self,run):
+        from urllib.parse import urlencode
+        return self.request('/api/source-refresh-plan?'+urlencode(dict(run=run)))
+    def refresh_source(self,run,expected_plan):return self.task('source-refresh',run=run,expected_plan=expected_plan)
+    def source_refresh_report(self,identifier):
+        from urllib.parse import urlencode
+        return self.request('/api/source-refresh-report?'+urlencode(dict(id=identifier)))
+    def suite_artifacts(self,suite):
+        from urllib.parse import urlencode
+        return self.request('/api/suite-artifacts?'+urlencode(dict(id=suite)))
+    def capture_artifacts(self,suite,paths,expected_inventory):return self.task('artifact-capture',suite=suite,paths=paths,expected_inventory=expected_inventory)
+    def artifact_report(self,identifier):
+        from urllib.parse import urlencode
+        return self.request('/api/artifact-report?'+urlencode(dict(id=identifier)))
+    def explain_artifacts(self,capture,question,paths):return self.task('artifact-ask',capture=capture,question=question,paths=paths)
+    def artifact_export(self,capture,path,destination):
+        import hashlib
+        from pathlib import Path,PureWindowsPath
+        from urllib.parse import urlencode
+        target=Path(destination)
+        if ':' in target.name or target.name.endswith((' ','.')) or PureWindowsPath(target.name).is_reserved():raise ValueError('Ambiguous or reserved export filename')
+        report=self.artifact_report(capture);file=next((f for f in report['files'] if f['path']==path),None)
+        if file is None:raise ValueError('Path is not a captured artifact')
+        req=urllib.request.Request(self.base+'/api/artifact-file?'+urlencode(dict(id=capture,path=path)),headers={'X-Sandbox-Token':self.token})
+        with self.opener.open(req,timeout=self.timeout) as response:raw=response.read(8*1024*1024+1)
+        if len(raw)!=file['bytes'] or hashlib.sha256(raw).hexdigest()!=file['sha256']:raise ValueError('Actual artifact response differs from its capture receipt')
+        with target.open('xb') as stream:stream.write(raw)
+        return dict(capture=capture,path=path,output=str(target.resolve()),sha256=file['sha256'],bytes=len(raw))
     def policy(self,run):
         from urllib.parse import urlencode
         return self.request('/api/policy?'+urlencode(dict(run=run)))

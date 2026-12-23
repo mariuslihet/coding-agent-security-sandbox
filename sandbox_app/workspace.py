@@ -37,7 +37,7 @@ def create(source,directory):
     excluded=[]
     for file in report['files']:
         name=file['path']
-        if sensitive(name) or name.startswith('.git/') or name=='.git': excluded.append(name);continue
+        if sensitive(name) or name.casefold().startswith('.git/') or name.casefold()=='.git': excluded.append(name);continue
         original=source/name
         if reparse(original) or original.stat().st_nlink!=1 or hashlib.sha256(original.read_bytes()).hexdigest()!=file['sha256']: raise Denied('SOURCE_CHANGED','Source changed during copy')
         dest=work/name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(original,dest)

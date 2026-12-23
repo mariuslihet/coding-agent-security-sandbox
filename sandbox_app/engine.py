@@ -8,10 +8,11 @@ from .runtime import Runtime,config,doctor
 from .scanner import scan,scan_text
 from .workflows import CoreWorkflows
 from .inspection import InspectionWorkflows
+from .coding import CodingWorkflows
 from .control import Controls,Cancelled
 from . import policies
 
-class App(CoreWorkflows,InspectionWorkflows):
+class App(CoreWorkflows,InspectionWorkflows,CodingWorkflows):
     def __init__(self,directory=None):
         self.directory=Path(directory or ROOT/'data').resolve();self.directory.mkdir(parents=True,exist_ok=True)
         self._lease=(self.directory/'app.lock').open('a+b');self._lease.seek(0,2)
@@ -158,7 +159,7 @@ class App(CoreWorkflows,InspectionWorkflows):
             self.ledger.append('agent_started',dict(run=run,task=task,max_steps=steps))
             for index in range(steps):
                 self.controls.check()
-                prompt=dict(operation='agent_step',task=task,step=index+1,max_steps=steps,tool_contract=dict(run='argv is the FULL command argument vector. argv[0] must be python. argv[1] is the relative script path or -m. Never omit python. path alone does not execute a file.',read='path is a relative file path',write='path is relative; content is the complete new file text',search='content is a literal search query; path is a relative filename glob or empty; argv is empty'),files=[f['path'] for f in report['files']][:80],quarantined=report['quarantined'],findings=report['findings'][:15],history=history[-3:])
+                prompt=dict(operation='agent_step',task=task,step=index+1,max_steps=steps,tool_contract=dict(run='argv is the FULL command argument vector. argv[0] must be python. argv[1] is the relative script path or -m. Never omit python. path alone does not execute a file.',read='path is a relative file path',write='path is relative; content is the complete new file text',search='content is a literal search query; path is a relative filename glob or empty; argv is empty',symbols='list inspected Python definitions without execution; path/content empty and argv []',symbol='read actual bounded source for a current symbol; path is its exact id from symbols, argv []'),files=[f['path'] for f in report['files']][:80],quarantined=report['quarantined'],findings=report['findings'][:15],history=history[-3:])
                 choice=self.assess(prompt);action=choice['action']
                 self.ledger.append('agent_choice',dict(run=run,step=index+1,choice={k:v for k,v in choice.items() if k!='content'}))
                 if action=='finish': return dict(completed=True,answer=choice,steps=history)
@@ -166,11 +167,14 @@ class App(CoreWorkflows,InspectionWorkflows):
                     if action=='list': observed=self.files(run)
                     elif action=='read': observed=self.read(run,choice['path'])
                     elif action=='search': observed=self.search(run,choice['content'],[choice['path']] if choice['path'] else None,limit=20)
+                    elif action=='symbols':observed=self.symbols(run)
+                    elif action=='symbol':observed=self.symbol(run,choice['path'])
                     elif action=='write': observed=self._deny(run,Denied('AI_RISK',choice['analysis']),dict(action=action)) if choice['risk']!='SAFE' else self.write(run,choice['path'],choice['content'])
                     else: observed=self._deny(run,Denied('AI_RISK',choice['analysis']),dict(action=action)) if choice['risk']!='SAFE' else self.command(run,choice['argv'],execute=True)
                 except (Denied,UnicodeError,OSError) as e: observed=dict(allowed=False,reason=redact(str(e)))
                 self.controls.check()
                 history.append(dict(action=action,path=choice['path'],argv=choice['argv'],result=observed))
+                if 'symbols' in observed and len(canonical(history[-1]))>7000:history[-1]['result']=dict(manifest=observed['manifest'],symbols=[{k:s[k] for k in ('id','path','qualified_name','kind','line','end_line')} for s in observed['symbols'][:16]],truncated=True,summary='Showing the first sixteen actual indexed definitions; full bounded index is available through the source API')
                 if len(canonical(history[-1]))>7000: history[-1]['result']=dict(summary='Result exceeded agent context bound; consult audit evidence',allowed=observed.get('allowed'),state=observed.get('state'),text=observed.get('text','')[:3000],stdout=observed.get('stdout','')[:2000],hits=[dict(path=h['path'],line=h['line'],text=h['text'][:600],sha256=h['sha256']) for h in observed.get('hits',[])[:5]],changes=[dict(path=c['path'],kind=c['kind']) for c in observed.get('changes',[])][:30])
                 if observed.get('state')=='CONTAINED': break
                 report=self._scan(work)

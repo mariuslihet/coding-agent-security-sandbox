@@ -11,7 +11,7 @@ def ancestry(app,run):
         if run in seen or len(seen)>=128:raise Denied('LINEAGE','Run ancestry is cyclic or exceeds its bound')
         seen.append(run);_,meta=workspace.load(app.directory,run);publication=meta.get('publication')
         if not publication:break
-        if publication['kind']=='patch':run=publication['origin']
+        if publication['kind'] in {'patch','refresh'}:run=publication['origin']
         elif publication['kind']=='checkpoint':run=checkpoints.load(app,publication['origin'])['run']
         else:raise Denied('LINEAGE','Unknown run publication kind')
     return seen
