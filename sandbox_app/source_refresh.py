@@ -1,7 +1,7 @@
 """Three-way refresh from the originally selected source; originals are read-only."""
 import hashlib,os,shutil,tempfile
 from pathlib import Path
-from . import checkpoints,policies,records,workspace
+from . import checkpoints,policies,records,workspace,contracts
 from .common import Denied,canonical,digest,safe_path,sensitive
 from .scanner import scan
 
@@ -60,6 +60,8 @@ def plan(app,run):
         else:conflicts.append(dict(row,reason='both_changed_differently'))
     if scan(source)['manifest']!=remote_report['manifest'] or checkpoints.manifest(work)!=local:raise Denied('SOURCE_CHANGED','Source or working copy changed while planning the refresh')
     body=dict(format='coding-sandbox-source-refresh-plan-v1',run=run,root_run=baseline['root_run'],anchor=baseline['id'],source=baseline['source'],base_manifest=hashlib.sha256(canonical(base).encode()).hexdigest(),local_manifest=checkpoints.fingerprint(local),source_manifest=remote_report['manifest'],source_files=remote,incoming=incoming,retained=retained,conflicts=conflicts,policy_sha256=policy['sha256'])
+    contract=contracts.get(app,run)
+    if contract['active']:body['contract_sha256']=contract['sha256']
     return dict(body,sha256=hashlib.sha256(canonical(body).encode()).hexdigest(),can_refresh=not conflicts,coverage='File-level three-way comparison of actual hashes; no line merge, Git fetch, remote access or original-repository writes. Conflicting and file/directory changes require separate resolution.')
 
 

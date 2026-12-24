@@ -1,6 +1,6 @@
 """Repeated execution and comparisons built only from verified actual suite reports."""
 import hashlib,json,uuid
-from . import checkpoints,guard,policies
+from . import checkpoints,guard,policies,contracts
 from .common import Denied,canonical,bounded_json
 
 def requested(app,suite):
@@ -30,6 +30,8 @@ def plan(app,run,commands,repetitions):
     normalized=[candidate['argv'] for candidate in plans]
     if app._scan(work)['quarantined']:raise Denied('QUARANTINED','Resolve current quarantined files before repeated verification')
     body=dict(format='coding-sandbox-verification-plan-v1',run=run,source_manifest=checkpoints.fingerprint(checkpoints.manifest(work)),policy_sha256=policy['sha256'],commands=normalized,repetitions=repetitions)
+    contract=contracts.get(app,run)
+    if contract['active']:body['contract_sha256']=contract['sha256']
     return dict(body,sha256=hashlib.sha256(canonical(body).encode()).hexdigest())
 
 def execute(app,run,commands,repetitions,expected_plan):

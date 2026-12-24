@@ -7,10 +7,14 @@ from .control import TaskControl,Cancelled
 OPERATIONS={'ask','agent','check','run','doctor','gpu-start','gpu-stop','patch-apply','change-review','suite','ask-related','release-create','scan-delta-review','explain-finding','search','verification-run','suite-compare-review'}
 OPERATIONS|={'ask-focused','propose-change','proposal-apply','change-experiment','test-run','repair-proposal','source-refresh'}
 OPERATIONS|={'artifact-capture','artifact-ask'}
+OPERATIONS|={'acceptance-run','recipe-run','acceptance-compare-review','agent-experiment'}
+OPERATIONS|={'api-review','mutation-run'}
 TERMINAL={'DONE','FAILED','CANCELLED','INTERRUPTED'}
 RETRYABLE={'ask','ask-related','check','change-review','doctor','gpu-start','gpu-stop','scan-delta-review','explain-finding','search','suite-compare-review'}
 RETRYABLE|={'ask-focused'}
 RETRYABLE|={'artifact-ask'}
+RETRYABLE|={'acceptance-compare-review'}
+RETRYABLE|={'api-review'}
 
 
 class WorkQueue:
@@ -70,7 +74,7 @@ class TaskManager:
         if key is not None and (not isinstance(key,str) or not re.fullmatch('[A-Za-z0-9_.-]{1,80}',key)):raise Denied('REQUEST_ID','Use a bounded literal idempotency key')
         raw=canonical(data)
         data=json.loads(raw)  # Freeze nested caller-owned lists before hashing/executing asynchronous work.
-        for field in ('run','checkpoint','suite','baseline','candidate','proposal','experiment','capture'):
+        for field in ('run','checkpoint','suite','baseline','candidate','proposal','experiment','capture','recipe','acceptance','agent_experiment'):
             if field in data and (not isinstance(data[field],str) or not re.fullmatch('[0-9a-f]{32}',data[field])):raise Denied('TASK_TARGET','Task '+field+' must be an actual 32-character local identifier')
         budget=data.get('budget_seconds',300)
         if type(budget)is not int or not 1<=budget<=300:raise Denied('TASK_BUDGET','A task wall budget must be 1–300 seconds')
@@ -84,7 +88,7 @@ class TaskManager:
                     if old['payload_sha256']!=sha:raise Denied('REQUEST_REUSE','Idempotency key already names different actual input')
                     return dict(self.get(old['id']),reused=True)
             if len(self.pending)>=16:raise Denied('QUEUE_FULL','At most sixteen active or queued tasks are accepted')
-            job=uuid.uuid4().hex;now=time.time_ns();summary={k:data[k] for k in ('run','checkpoint','suite','entry','baseline','candidate','proposal','experiment','capture') if k in data};summary['budget_seconds']=budget
+            job=uuid.uuid4().hex;now=time.time_ns();summary={k:data[k] for k in ('run','checkpoint','suite','entry','baseline','candidate','proposal','experiment','capture','recipe','acceptance','agent_experiment') if k in data};summary['budget_seconds']=budget
             with self.store.connect() as c:c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?)',(job,'QUEUED',data['operation'],sha,key,now,now,canonical(redact_object(summary)),None,None,parent))
             self.app.ledger.append('task_submitted',dict(job=job,operation=data['operation'],payload_sha256=sha,request_id=key,request_key_sha256=hashlib.sha256(key.encode()).hexdigest() if key is not None else None,summary_sha256=hashlib.sha256(canonical(redact_object(summary)).encode()).hexdigest(),created_ns=now,parent=parent))
             self.pending[job]=data;self.controls[job]=TaskControl(job);self.queue.put(job)
@@ -116,9 +120,10 @@ class TaskManager:
         if include_result and (row['result'] is not None or row['status']=='FAILED'):
             from .policies import require
             from . import records
-            keys=('run','source_run','baseline_run','candidate_run','test_run','proposed_run','result_run')
+            keys=('run','source_run','baseline_run','candidate_run','test_run','proposed_run','result_run','agent_run')
             sources={v for v in [row['summary'].get('run'),*[(row['result'] or {}).get(k) for k in keys]] if isinstance(v,str)}
-            for field,collection in [('proposal','proposals'),('experiment','experiments'),('capture','artifact_captures')]:
+            sources.update(v for v in (row['result'] or {}).get('read_runs',[]) if isinstance(v,str))
+            for field,collection in [('proposal','proposals'),('experiment','experiments'),('capture','artifact_captures'),('recipe','acceptance_recipes'),('acceptance','acceptance_runs'),('agent_experiment','agent_experiments')]:
                 identifier=row['summary'].get(field)
                 if identifier and any(e['payload']['kind']==collection+'_created' and e['payload']['data'].get('id')==identifier for e in events):
                     document=records.load(self.app,collection,identifier)
@@ -187,6 +192,12 @@ class TaskManager:
         if op=='source-refresh':return app.refresh_source(data['run'],data['expected_plan'])
         if op=='artifact-capture':return app.capture_artifacts(data['suite'],data['paths'],data['expected_inventory'])
         if op=='artifact-ask':return app.explain_artifacts(data['capture'],data['question'],data['paths'])
+        if op=='acceptance-run':return app.acceptance_run(data['run'],data['spec'],data['expected_plan'])
+        if op=='recipe-run':return app.run_recipe(data['run'],data['recipe'],data['expected_plan'])
+        if op=='acceptance-compare-review':return app.acceptance_compare(data['baseline'],data['candidate'],True)
+        if op=='agent-experiment':return app.agent_experiment(data['run'],data['question'],data['spec'],data['expected_plan'],data.get('steps',4))
+        if op=='api-review':return app.api_diff(data['run'],data['checkpoint'],data.get('paths'),data.get('include_private',False),True)
+        if op=='mutation-run':return app.mutation_run(data['run'],data['question'],data['targets'],data['spec'],data['expected_plan'],data.get('mutants',1))
         if op=='suite-compare-review':return app.compare_suites(data['baseline'],data['candidate'],True)
         if op=='doctor':
             from .runtime import doctor

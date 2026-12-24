@@ -116,7 +116,11 @@ class CoreWorkflows:
             root=self.directory/'suites';root.mkdir(exist_ok=True);path=root/(suite+'.json')
             path.write_text(json.dumps(result,indent=2),encoding='utf-8')
             try:
-                result['review']=self.assess(dict(operation='question',question='Explain the observed test-suite result, including failures and unverified claims. Do not reinterpret a failed command as a passing test.',passed=result['passed'],source_unchanged=unchanged,steps=[dict(argv=s['argv'],passed=s['passed'],exit_code=s['result'].get('exit_code'),stdout=s['result'].get('stdout','')[:1800],stderr=s['result'].get('stderr','')[:1800],denial=s['result'].get('reason')) for s in steps]))
+                observed=[dict(argv=s['argv'],passed=s['passed'],exit_code=s['result'].get('exit_code'),stdout=s['result'].get('stdout','')[:1800],stderr=s['result'].get('stderr','')[:1800],denial=s['result'].get('reason')) for s in steps]
+                for item,step in zip(observed,steps):
+                    contract=step['result'].get('contract')
+                    if contract and contract['active']:item['workspace_contract']=dict(passed=contract['passed'],violations=contract['violations'][:5],violation_count=contract['violation_count'])
+                result['review']=self.assess(dict(operation='question',question='Explain the observed test-suite result, including failures and unverified claims. Do not reinterpret a failed command as a passing test.',passed=result['passed'],source_unchanged=unchanged,steps=observed))
                 result['summary_status']='AVAILABLE'
             except Denied as e:result.update(summary_status='UNAVAILABLE',summary_error=dict(code=e.code,message=str(e)))
             path.write_text(json.dumps(result,indent=2),encoding='utf-8')

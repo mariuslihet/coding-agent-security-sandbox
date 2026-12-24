@@ -10,9 +10,10 @@ from .workflows import CoreWorkflows
 from .inspection import InspectionWorkflows
 from .coding import CodingWorkflows
 from .control import Controls,Cancelled
-from . import policies
+from . import policies,contracts
+from .assurance import AssuranceWorkflows
 
-class App(CoreWorkflows,InspectionWorkflows,CodingWorkflows):
+class App(CoreWorkflows,InspectionWorkflows,CodingWorkflows,AssuranceWorkflows):
     def __init__(self,directory=None):
         self.directory=Path(directory or ROOT/'data').resolve();self.directory.mkdir(parents=True,exist_ok=True)
         self._lease=(self.directory/'app.lock').open('a+b');self._lease.seek(0,2)
@@ -53,6 +54,7 @@ class App(CoreWorkflows,InspectionWorkflows,CodingWorkflows):
         self.controls.check()
         folder,meta=workspace.load(self.directory,run)
         if meta['state']!='READY': raise Denied('CONTAINED','Run is contained; create a fresh copy for further operations')
+        contracts.active_check(self,run,folder,meta,folder/'workspace')
         return folder,meta,folder/'workspace'
     def _scan(self,work): return scan(work,exclude_generated=False)
     def files(self,run):
@@ -81,7 +83,8 @@ class App(CoreWorkflows,InspectionWorkflows,CodingWorkflows):
                 if SECRET.search(content): raise Denied('SECRET','Credential-shaped content cannot be written')
                 findings=scan_text(path,content)
                 if findings: raise Denied('QUARANTINED','Write contains high-risk directives or operations')
-                before=workspace.snapshot(work);p.parent.mkdir(parents=True,exist_ok=True);p.write_text(content,encoding='utf-8');after=workspace.snapshot(work)
+                contracts.edit(self,run,p.relative_to(work).as_posix(),content.encode())
+                before=workspace.snapshot(work);p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(content.encode());after=workspace.snapshot(work)
                 diff=workspace.changes(before,after);self.ledger.append('file_write',dict(run=run,path=path,changes=diff));return dict(allowed=True,changes=diff)
             except Denied as e: return self._deny(run,e,dict(path=path))
     def assess(self,data):
@@ -121,12 +124,18 @@ class App(CoreWorkflows,InspectionWorkflows,CodingWorkflows):
                     self.ledger.append('execution_uncertain',dict(run=run,state='CONTAINED',changes=diff))
                     raise
                 result['stdout']=redact(result['stdout']);result['stderr']=redact(result['stderr'])
+                contract_result=None
                 try:
                     after=workspace.snapshot(work);diff=workspace.changes(before,after);postscan=self._scan(work)
                     if postscan['quarantined']: meta['state']='CONTAINED'
+                    contract_result=contracts.observe(contracts.get(self,run),after)
+                    if not contract_result['passed']:
+                        meta['state']='CONTAINED';self.ledger.append('workspace_contract_violation',dict(run=run,phase='after_execution',observation=contract_result))
                 except Denied as e:
                     diff=[];postscan=dict(error=e.code);meta['state']='CONTAINED'
-                workspace.save(folder,meta);result.update(allowed=True,executed=True,changes=diff,postscan=postscan,state=meta['state']);self.ledger.append('command_result',dict(run=run,**result));return result
+                workspace.save(folder,meta);result.update(allowed=True,executed=True,changes=diff,postscan=postscan,state=meta['state'])
+                if contract_result and contract_result['active']:result['contract']=contract_result
+                self.ledger.append('command_result',dict(run=run,**result));return result
             except Denied as e: return self._deny(run,e,dict(argv=argv))
     def question(self,run,question,paths=None):
         with self.lock:
@@ -188,6 +197,9 @@ class App(CoreWorkflows,InspectionWorkflows,CodingWorkflows):
                 plan=dependencies.wheel_plan(work,path,allowlist)
                 if not install: return plan
                 before=workspace.snapshot(work);base=work/'.packages'
+                prospective=dict(before)
+                for f in plan['files']:prospective['.packages/'+f['path']]=f
+                contracts.enforce(self,run,prospective)
                 for f in plan['files']:
                     target=safe_path(base,f['path'],write=True)
                     if target.exists(): raise Denied('DEPENDENCY_COLLISION','Wheel would replace an existing package file')

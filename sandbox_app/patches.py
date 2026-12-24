@@ -1,7 +1,7 @@
 """Pinned multi-file proposals applied only to independent staged copies."""
 import ast,hashlib,os,re,shutil,tempfile
 from pathlib import Path
-from . import checkpoints,workspace
+from . import checkpoints,workspace,contracts
 from .common import Denied,SECRET,canonical,digest,safe_path
 from .scanner import scan_text
 
@@ -42,9 +42,11 @@ def prepare(app,run,changes):
             if change['content'] is None:target.unlink()
             else:target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(change['content'].encode())
         after=workspace.snapshot(stage);report=app._scan(stage)
+        contract=contracts.enforce(app,run,after)
         if report['quarantined']:raise Denied('QUARANTINED','The resulting workspace still contains quarantined files')
         if checkpoints.manifest(work)!=files:raise Denied('WORKSPACE_CHANGED','Workspace changed during patch planning')
         proposal=dict(format='coding-sandbox-patch-v1',run=run,base=checkpoints.fingerprint(files),changes=normalized,result=checkpoints.fingerprint(checkpoints.manifest(stage)))
+        if contract['active']:proposal['contract_sha256']=contract['contract_sha256']
         plan=dict(run=run,base_manifest=proposal['base'],result_manifest=proposal['result'],sha256=hashlib.sha256(canonical(proposal).encode()).hexdigest(),changes=workspace.changes(before,after),file_count=len(after))
         return temp,stage,plan,normalized
     except Exception:checkpoints.discard(app,temp);raise

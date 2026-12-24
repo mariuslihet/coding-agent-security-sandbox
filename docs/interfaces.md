@@ -1,5 +1,9 @@
 # Interfaces and operational limits
 
+Workspace contracts, independent acceptance/recipes, protected-input agent
+experiments, checkpoint API deltas and real generated mutation trials are
+documented in the [independent assurance guide](independent-assurance.md).
+
 Verified checkpoint, change-batch, recovery and isolated-suite endpoints, plus
 the standard-library client, are documented in the
 [core workflow guide](core-workflows.md). These extend the existing API without

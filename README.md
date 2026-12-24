@@ -70,10 +70,20 @@ GPU startup independently verifies full layer offload before accepting answers.
   retaining independent local edits and refusing conflicts or stale plans.
 - Capture actual execution outputs, export their verified bytes and ask the GPU
   about captured text. Failed commands can retain real debugging artifacts.
+- Enforce inherited workspace file contracts and contain actual violations,
+  including protected-file changes made by a process that exits zero.
+- Evaluate operator acceptance criteria against real command streams, JSON and
+  output files; reuse pinned recipes and compare actual regressions.
+- Run agent experiments with protected verification inputs and independent
+  acceptance copies; inspect checkpoint API changes and GPU-generated mutants.
 - Use a local black-and-white workbench, CLI or token-protected loopback HTTP
   service. All displayed outcomes and timings come from actual operations.
 
 ## CLI
+
+See [independent assurance workflows](docs/independent-assurance.md) for workspace
+contracts, actual acceptance checks, recipes, verified agent experiments, API
+compatibility observations and GPU-generated mutation trials.
 
 See [source-aware coding workflows](docs/source-coding-workflows.md) for symbol
 navigation, targeted tests, GPU proposals/repairs, source refresh and artifact

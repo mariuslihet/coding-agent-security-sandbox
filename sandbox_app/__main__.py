@@ -3,9 +3,41 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'vendor'))
 from .common import ROOT,Denied,redact
 
+ASSURANCE_COMMANDS={'workspace-contract','contract-set','contract-check','acceptance-plan','acceptance-run','acceptance-report','acceptance-compare','recipe-create','recipe','recipes','recipe-plan','recipe-run','agent-experiment-plan','agent-experiment','agent-experiment-report','api-diff','api-diff-report','mutation-plan','mutation-run','mutation-report'}
+
+
+def live_assurance(args):
+    from .client import Client
+    from .common import bounded_json
+    client=Client(args.port,timeout=300);command=args.command
+    def supplied():return bounded_json(args.input,65536 if command=='contract-set' else 32768)
+    handlers={
+        'workspace-contract':lambda:client.workspace_contract(args.run_id),
+        'contract-set':lambda:client.set_workspace_contract(args.run_id,supplied(),args.expected_revision),
+        'contract-check':lambda:client.check_workspace_contract(args.run_id),
+        'acceptance-plan':lambda:client.acceptance_plan(args.run_id,supplied()),
+        'acceptance-run':lambda:client.acceptance_run(args.run_id,supplied(),args.expected_plan),
+        'acceptance-report':lambda:client.acceptance_report(args.report_id),
+        'acceptance-compare':lambda:client.acceptance_compare(args.baseline,args.candidate,args.review),
+        'recipe-create':lambda:client.create_acceptance_recipe(args.run_id,args.title,supplied()),
+        'recipe':lambda:client.acceptance_recipe(args.recipe_id),
+        'recipes':lambda:dict(recipes=client.acceptance_recipes(args.run)),
+        'recipe-plan':lambda:client.recipe_plan(args.run_id,args.recipe_id),
+        'recipe-run':lambda:client.run_recipe(args.run_id,args.recipe_id,args.expected_plan),
+        'agent-experiment-plan':lambda:client.agent_experiment_plan(args.run_id,args.question,supplied(),args.steps),
+        'agent-experiment':lambda:client.agent_experiment(args.run_id,args.question,supplied(),args.expected_plan,args.steps),
+        'agent-experiment-report':lambda:client.agent_experiment_report(args.report_id),
+        'api-diff':lambda:client.api_diff(args.run_id,args.checkpoint_id,args.path,args.include_private,args.review),
+        'api-diff-report':lambda:client.api_diff_report(args.report_id),
+        'mutation-plan':lambda:client.mutation_plan(args.run_id,args.question,args.target,supplied(),args.mutants),
+        'mutation-run':lambda:client.mutation_run(args.run_id,args.question,args.target,supplied(),args.expected_plan,args.mutants),
+        'mutation-report':lambda:client.mutation_report(args.report_id),
+    }
+    return handlers[command]()
+
 def main():
     parser=argparse.ArgumentParser(description='Offline GPU coding-agent security sandbox')
-    parser.add_argument('--data',default=str(ROOT/'data'),help='Local state directory outside the source repository')
+    parser.add_argument('--data',default=None,help='Local state directory outside the source repository')
     sub=parser.add_subparsers(dest='command',required=True)
     p=sub.add_parser('configure');p.add_argument('--python',required=True);p.add_argument('--manifest',required=True)
     sub.add_parser('doctor')
@@ -70,6 +102,30 @@ def main():
     p=sub.add_parser('artifact-report');p.add_argument('capture_id')
     p=sub.add_parser('artifact-export');p.add_argument('capture_id');p.add_argument('path');p.add_argument('output')
     p=sub.add_parser('artifact-ask');p.add_argument('capture_id');p.add_argument('question');p.add_argument('--path',action='append',required=True)
+    p=sub.add_parser('workspace-contract');p.add_argument('run_id')
+    p=sub.add_parser('contract-set');p.add_argument('run_id');p.add_argument('input');p.add_argument('--expected-revision',type=int,required=True)
+    p=sub.add_parser('contract-check');p.add_argument('run_id')
+    for name in ('acceptance-plan','acceptance-run'):
+        p=sub.add_parser(name);p.add_argument('run_id');p.add_argument('input')
+        if name=='acceptance-run':p.add_argument('--expected-plan',required=True)
+    p=sub.add_parser('acceptance-report');p.add_argument('report_id')
+    p=sub.add_parser('acceptance-compare');p.add_argument('baseline');p.add_argument('candidate');p.add_argument('--review',action='store_true')
+    p=sub.add_parser('recipe-create');p.add_argument('run_id');p.add_argument('input');p.add_argument('--title',required=True)
+    p=sub.add_parser('recipe');p.add_argument('recipe_id')
+    p=sub.add_parser('recipes');p.add_argument('--run')
+    for name in ('recipe-plan','recipe-run'):
+        p=sub.add_parser(name);p.add_argument('run_id');p.add_argument('recipe_id')
+        if name=='recipe-run':p.add_argument('--expected-plan',required=True)
+    for name in ('agent-experiment-plan','agent-experiment'):
+        p=sub.add_parser(name);p.add_argument('run_id');p.add_argument('question');p.add_argument('input');p.add_argument('--steps',type=int,default=4)
+        if name=='agent-experiment':p.add_argument('--expected-plan',required=True)
+    p=sub.add_parser('agent-experiment-report');p.add_argument('report_id')
+    p=sub.add_parser('api-diff');p.add_argument('run_id');p.add_argument('checkpoint_id');p.add_argument('--path',action='append');p.add_argument('--include-private',action='store_true');p.add_argument('--review',action='store_true')
+    p=sub.add_parser('api-diff-report');p.add_argument('report_id')
+    for name in ('mutation-plan','mutation-run'):
+        p=sub.add_parser(name);p.add_argument('run_id');p.add_argument('question');p.add_argument('input');p.add_argument('--target',action='append',required=True);p.add_argument('--mutants',type=int,default=1)
+        if name=='mutation-run':p.add_argument('--expected-plan',required=True)
+    p=sub.add_parser('mutation-report');p.add_argument('report_id')
     for name in ('task-submit','job-status','job-list','job-cancel','job-retry'):
         p=sub.add_parser(name);p.add_argument('--port',type=int,default=8790)
         if name in {'job-status','job-cancel','job-retry'}:p.add_argument('job_id')
@@ -85,9 +141,15 @@ def main():
         if name=='ask':p.add_argument('--path',action='append',default=[])
         if name=='agent': p.add_argument('--steps',type=int,default=4)
         if name.startswith('wheel-'): p.add_argument('--allowlist',required=True)
-    args=parser.parse_args();app=None;exitcode=0
+    for name in ASSURANCE_COMMANDS:sub.choices[name].add_argument('--port',type=int,help='Use the live authenticated local service instead of opening state directly')
+    args=parser.parse_args();explicit_data=args.data is not None
+    if args.data is None:args.data=str(ROOT/'data')
+    app=None;exitcode=0
     try:
-        if args.command in {'task-submit','job-status','job-list','job-cancel','job-retry'}:
+        if args.command in ASSURANCE_COMMANDS and args.port is not None:
+            if explicit_data:raise Denied('CLI_STATE','Choose a live --port or direct --data, not both')
+            result=live_assurance(args)
+        elif args.command in {'task-submit','job-status','job-list','job-cancel','job-retry'}:
             from .client import Client
             from .common import bounded_json
             client=Client(args.port)
@@ -194,6 +256,36 @@ def main():
                 with target.open('xb') as stream:stream.write(raw)
                 result=dict(output=str(target.resolve()),bytes=len(raw),sha256=digest(target))
             elif c=='artifact-ask':result=app.explain_artifacts(args.capture_id,args.question,args.path)
+            elif c=='workspace-contract':result=app.workspace_contract(args.run_id)
+            elif c=='contract-check':result=app.check_workspace_contract(args.run_id)
+            elif c=='contract-set':
+                from .common import bounded_json
+                result=app.set_workspace_contract(args.run_id,bounded_json(args.input,65536),args.expected_revision)
+            elif c in {'acceptance-plan','acceptance-run'}:
+                from .common import bounded_json
+                supplied=bounded_json(args.input,32768)
+                result=app.acceptance_plan(args.run_id,supplied) if c=='acceptance-plan' else app.acceptance_run(args.run_id,supplied,args.expected_plan)
+            elif c=='acceptance-report':result=app.acceptance_report(args.report_id)
+            elif c=='acceptance-compare':result=app.acceptance_compare(args.baseline,args.candidate,args.review)
+            elif c=='recipe-create':
+                from .common import bounded_json
+                result=app.create_acceptance_recipe(args.run_id,args.title,bounded_json(args.input,32768))
+            elif c=='recipe':result=app.acceptance_recipe(args.recipe_id)
+            elif c=='recipes':result=dict(recipes=app.acceptance_recipes(args.run))
+            elif c=='recipe-plan':result=app.recipe_plan(args.run_id,args.recipe_id)
+            elif c=='recipe-run':result=app.run_recipe(args.run_id,args.recipe_id,args.expected_plan)
+            elif c in {'agent-experiment-plan','agent-experiment'}:
+                from .common import bounded_json
+                supplied=bounded_json(args.input,32768)
+                result=app.agent_experiment_plan(args.run_id,args.question,supplied,args.steps) if c=='agent-experiment-plan' else app.agent_experiment(args.run_id,args.question,supplied,args.expected_plan,args.steps)
+            elif c=='agent-experiment-report':result=app.agent_experiment_report(args.report_id)
+            elif c=='api-diff':result=app.api_diff(args.run_id,args.checkpoint_id,args.path,args.include_private,args.review)
+            elif c=='api-diff-report':result=app.api_diff_report(args.report_id)
+            elif c in {'mutation-plan','mutation-run'}:
+                from .common import bounded_json
+                supplied=bounded_json(args.input,32768)
+                result=app.mutation_plan(args.run_id,args.question,args.target,supplied,args.mutants) if c=='mutation-plan' else app.mutation_run(args.run_id,args.question,args.target,supplied,args.expected_plan,args.mutants)
+            elif c=='mutation-report':result=app.mutation_report(args.report_id)
             elif c=='files': result=app.files(args.run_id)
             elif c=='read': result=app.read(args.run_id,args.path)
             elif c=='write': result=app.write(args.run_id,args.path,Path(args.file).read_text(encoding='utf-8-sig'))

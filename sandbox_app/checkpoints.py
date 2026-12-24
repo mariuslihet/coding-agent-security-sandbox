@@ -67,7 +67,10 @@ def materialize(app,value,destination):
 
 def publish(app,stage,origin,kind,details):
     """Publish a new run, with durable commit before activation. Never replace a live run."""
-    files=manifest(stage);run=uuid.uuid4().hex;folder=app.directory/'runs'/run;folder.mkdir(parents=True)
+    from . import contracts
+    files=manifest(stage);control_run=load(app,origin)['run'] if kind=='checkpoint' else origin
+    contracts.enforce(app,control_run,files)
+    run=uuid.uuid4().hex;folder=app.directory/'runs'/run;folder.mkdir(parents=True)
     report=app._scan(stage)
     meta=dict(id=run,source=kind+':'+origin,manifest=report['manifest'],excluded=[],scan=report,state='PREPARED',publication=dict(kind=kind,origin=origin,manifest=fingerprint(files),details=details))
     workspace.save(folder,meta)

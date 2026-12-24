@@ -1,5 +1,65 @@
 # Validation record
 
+## Independent assurance and file contracts — 2026-12-24
+
+The expanded full integration run passed **230 tests in 1122.54 seconds**,
+including actual CUDA inference, Windows LPAC execution and headless Chrome.
+It had no skips or failures. The pinned Qwen model reported **29/29 layers
+offloaded to the GPU**. No model doubles, CPU inference fallback or substituted
+AI answers were used. Operator acceptance criteria are requirements checked
+against actual executions, not model answer templates.
+
+This run covered inherited file contracts, acceptance criteria and immutable
+recipes, independent agent experiments, checkpoint API deltas and GPU-generated
+mutation trials. Earlier focused GPU runs passed two tests in **207.71 seconds**
+and two in **182.84 seconds**. They observed actual zero-exit contract violations,
+expected nonzero exits, real pass-to-fail regressions, agent-generated code
+against independent inputs, and mutation results from executed candidates.
+
+Small subsequent refinements added authenticated live CLI routing, structured
+credential display protection, formatting-insensitive API comparisons and
+execution-status reporting. The final non-model suite passed **219 tests in
+44.52 seconds**, with twelve opt-in integrations skipped in that invocation.
+Focused checks after the execution-status refinement passed **25 tests in
+7.33 seconds**. The full 230-test run preceded these refinements; this is not
+a claim that all 231 current tests ran together at the final revision.
+
+The final agent-verification revision was then exercised with a fresh genuine
+CUDA/native integration: **one passed in 93.03 seconds**. It generated code for
+new randomly selected inputs, executed independent unseen inputs, reported
+`EXECUTED` from actual command evidence, preserved the original source, enforced
+report/task read holds and verified its audit. Evidence remains under
+`data/test-assurance-agent-final`.
+
+A separate actual live CLI/GPU check executed the earlier agent-generated
+program with newly selected inputs, 231 and 425. Its observed output passed
+the frozen criteria, preserved the input file and source copy, and received
+a fresh CUDA explanation. Evidence and actual report receipts are retained
+under `data/validation-live-assurance-d170ac49`. No stored output was replayed
+as a new execution.
+
+An actual 38-file copy of this application's source was used for contract and
+checkpoint metadata checks under `data/validation-assurance-real-cf502300`.
+Protected writes were refused and restart checks verified saved receipts and
+unchanged copy hashes. The source's quarantined files prevented acceptance
+execution; that refusal remained explicit. API coverage reported its real gaps
+rather than claiming complete analysis. The audit verified nine actual events.
+
+A final before/after comparison used actual committed and edited project files
+under `data/validation-actual-api-50a1ecb0`. Three source updates were accepted;
+the client source remained quarantined. It identified three implementation-body
+changes with unchanged public signatures, and retained its one coverage gap.
+Original committed-source copies remained unchanged and the audit verified.
+
+The final service restart passed all seven native isolation checks, verified
+its audit, started the task worker with no pending work, and loaded all 29
+model layers on the GPU. Its actual readiness evidence is saved in
+`data/assurance-service-check.json`. Static dashboard assets and the native
+launcher source retain their pre-change hashes. No commit or push was made.
+
+See [independent assurance](independent-assurance.md) for all twenty new CLI
+commands, live-service usage, HTTP/client interfaces and capability limits.
+
 ## Source-aware coding and execution outputs — 2026-12-23
 
 New genuine GPU integrations passed before the broad regression run: source

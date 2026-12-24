@@ -133,6 +133,16 @@ No command, answer or execution result is reconstructed by that repair.
 
 ## Limits and exclusions
 
+Independent assurance adds measured workspace contracts, explicit operator
+acceptance criteria, immutable recipes and isolated agent experiments. Protected
+verification inputs are pinned from actual bytes; native violations are detected
+after execution and contain the copy. Acceptance success comes from witnessed
+streams/files and independent host checks, never a model completion claim.
+Mutation trials generate real candidates with the GPU, require an actual passing
+baseline and exclude invalid/uncompleted work from detection counts. Checkpoint
+API deltas report bounded syntactic evidence and coverage gaps. See the
+[independent assurance contract](independent-assurance.md).
+
 Source-aware workflows parse bounded definitions and static unittest/import
 relationships without host imports. Generated proposals bind complete target
 text, actual preconditions, source and controls; a separate GPU review gates

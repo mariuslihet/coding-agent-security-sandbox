@@ -1,7 +1,7 @@
 """Bounded source navigation and unittest planning; never imports repository code."""
 import ast,hashlib,re
 from pathlib import Path
-from . import checkpoints,guard,policies,python_analysis
+from . import checkpoints,guard,policies,python_analysis,contracts
 from .common import Denied,canonical,digest,redact,safe_path,sensitive
 from .scanner import TEXT
 
@@ -165,6 +165,8 @@ def test_plan(app,run,changed_paths,selectors=None):
     for argv in commands:policies.require(app,run,'execute',guard.evaluate(work,argv))
     incomplete=bool(graph['errors'] or discovery['skipped'] or discovery['unsupported'])
     body=dict(format='coding-sandbox-test-plan-v1',run=run,manifest=checkpoints.fingerprint(checkpoints.manifest(work)),scanner_manifest=discovery['manifest'],policy_sha256=app.policy(run)['sha256'],changed_paths=changed,affected_paths=sorted(affected),missing_module_impact=missing_impact,selected_tests=chosen,explicit_selection=selectors is not None,commands=commands,coverage_incomplete=incomplete,graph_errors=graph['errors'],unresolved_imports=graph['unresolved'],skipped=discovery['skipped'],unsupported=discovery['unsupported'])
+    contract=contracts.get(app,run)
+    if contract['active']:body['contract_sha256']=contract['sha256']
     return dict(body,sha256=hashlib.sha256(canonical(body).encode()).hexdigest(),coverage='Reverse static local import impact, not runtime coverage. External/dynamic imports, inherited tests and test-generation hooks may add dependencies. Empty selection is not a passing test result.')
 
 

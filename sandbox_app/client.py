@@ -34,6 +34,44 @@ class Client:
             time.sleep(.2)
         raise TimeoutError('Client wait expired; inspect the actual job '+job+' before submitting it again')
     def task(self,operation,**data):return self.wait(self.submit(operation,**data)['id'])
+    def api_diff(self,run,checkpoint,paths=None,include_private=False,review=False):return self.task('api-review',run=run,checkpoint=checkpoint,paths=paths,include_private=include_private) if review else self.request('/api/api-diff',dict(run=run,checkpoint=checkpoint,paths=paths,include_private=include_private))
+    def api_diff_report(self,identifier):
+        from urllib.parse import urlencode
+        return self.request('/api/api-diff-report?'+urlencode(dict(id=identifier)))
+    def mutation_plan(self,run,question,targets,spec,mutants=1):return self.request('/api/mutation-plan',dict(run=run,question=question,targets=targets,spec=spec,mutants=mutants))
+    def mutation_run(self,run,question,targets,spec,expected_plan,mutants=1):return self.task('mutation-run',run=run,question=question,targets=targets,spec=spec,expected_plan=expected_plan,mutants=mutants)
+    def mutation_report(self,identifier):
+        from urllib.parse import urlencode
+        return self.request('/api/mutation-report?'+urlencode(dict(id=identifier)))
+    def workspace_contract(self,run):
+        from urllib.parse import urlencode
+        return self.request('/api/workspace-contract?'+urlencode(dict(run=run)))
+    def set_workspace_contract(self,run,rules,expected_revision):return self.request('/api/contract-set',dict(run=run,rules=rules,expected_revision=expected_revision))
+    def check_workspace_contract(self,run):
+        from urllib.parse import urlencode
+        return self.request('/api/contract-check?'+urlencode(dict(run=run)))
+    def acceptance_plan(self,run,spec):return self.request('/api/acceptance-plan',dict(run=run,spec=spec))
+    def acceptance_run(self,run,spec,expected_plan):return self.task('acceptance-run',run=run,spec=spec,expected_plan=expected_plan)
+    def acceptance_report(self,identifier):
+        from urllib.parse import urlencode
+        return self.request('/api/acceptance?'+urlencode(dict(id=identifier)))
+    def acceptance_compare(self,baseline,candidate,review=False):
+        from urllib.parse import urlencode
+        return self.task('acceptance-compare-review',baseline=baseline,candidate=candidate) if review else self.request('/api/acceptance-compare?'+urlencode(dict(baseline=baseline,candidate=candidate)))
+    def create_acceptance_recipe(self,run,title,spec):return self.request('/api/recipe-create',dict(run=run,title=title,spec=spec))
+    def acceptance_recipe(self,identifier):
+        from urllib.parse import urlencode
+        return self.request('/api/acceptance-recipe?'+urlencode(dict(id=identifier)))
+    def acceptance_recipes(self,run=None):
+        from urllib.parse import urlencode
+        return self.request('/api/acceptance-recipes'+('?'+urlencode(dict(run=run)) if run else ''))['recipes']
+    def recipe_plan(self,run,recipe):return self.request('/api/recipe-plan',dict(run=run,recipe=recipe))
+    def run_recipe(self,run,recipe,expected_plan):return self.task('recipe-run',run=run,recipe=recipe,expected_plan=expected_plan)
+    def agent_experiment_plan(self,run,question,spec,steps=4):return self.request('/api/agent-experiment-plan',dict(run=run,question=question,spec=spec,steps=steps))
+    def agent_experiment(self,run,question,spec,expected_plan,steps=4):return self.task('agent-experiment',run=run,question=question,spec=spec,expected_plan=expected_plan,steps=steps)
+    def agent_experiment_report(self,identifier):
+        from urllib.parse import urlencode
+        return self.request('/api/agent-experiment?'+urlencode(dict(id=identifier)))
     def symbols(self,run):
         from urllib.parse import urlencode
         return self.request('/api/symbols?'+urlencode(dict(run=run)))
